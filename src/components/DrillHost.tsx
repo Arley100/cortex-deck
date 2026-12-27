@@ -28,16 +28,18 @@ export function DrillHost({ definition, variant, onComplete, onExit }: DrillHost
     container.className = "flex flex-1 flex-col";
     host.appendChild(container);
     let cleanup: (() => void) | null = null;
+    let mounted = true;
     definition.run({
       container,
       variant,
-      complete: (events, meta) => onCompleteRef.current(events, meta),
-      exit: () => onExitRef.current(),
+      complete: (events, meta) => { if (mounted) onCompleteRef.current(events, meta); },
+      exit: () => { if (mounted) onExitRef.current(); },
       registerCleanup: (fn) => {
         cleanup = fn;
       },
     });
     return () => {
+      mounted = false;
       cleanup?.();
       container.remove();
     };

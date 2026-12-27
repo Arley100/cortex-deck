@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { DeckIcon } from "./DeckIcons";
+import { GlitchText } from "./GlitchText";
 import { sound } from "../audio/engine";
 import { useAppStore } from "../app/store";
 
@@ -20,7 +22,7 @@ function Toggle({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="flex h-8 items-center gap-1.5 rounded-sm border px-2.5 font-mono text-[10px] tracking-[0.2em] transition active:scale-95"
+      className="audio-toggle flex h-10 items-center justify-center gap-2 rounded-lg border px-3 font-mono text-xs tracking-widest transition active:scale-95"
       style={{
         color: on ? "var(--color-cyan)" : "var(--color-muted)",
         borderColor: on
@@ -34,23 +36,40 @@ function Toggle({
   );
 }
 
-/** Status pill plus the two sound switches; shown on every screen. */
+/** Keep navigation out of a timed round. */
 export function TopBar() {
   const prefs = useAppStore((s) => s.soundPrefs);
   const setPref = useAppStore((s) => s.setSoundPref);
 
+  const home = useAppStore((s) => s.screen.name === "home");
+  const navigate = useAppStore((s) => s.navigate);
+
   return (
-    <header className="mb-5 flex items-center justify-between gap-3">
-      <div className="flex items-center gap-2 rounded-full border border-edge bg-panel/60 px-3 py-1 font-mono text-[10px] tracking-[0.22em] text-muted backdrop-blur">
-        <span
-          aria-hidden="true"
-          className="h-1.5 w-1.5 rounded-full bg-cyan"
-          style={{ boxShadow: "0 0 8px var(--color-cyan)" }}
-        />
-        <span className="whitespace-nowrap">
-          <span className="hidden sm:inline">LOCAL · </span>ON-DEVICE
+    <header className="deck-header">
+      {home ? (
+        <h1 className="wordmark">
+          <svg viewBox="0 0 38 38" width="36" height="36" aria-hidden="true" fill="none" strokeLinejoin="round" strokeWidth="2.4">
+            <path d="m2 25 17 9 17-9" stroke="#867aff" />
+            <path d="m2 18 17 9 17-9" stroke="#609bff" />
+            <path d="M2 11 19 2l17 9-17 9Z" stroke="#56e4ef" fill="#31e7ef" fillOpacity=".2" />
+          </svg>
+          <GlitchText text="CORTEX·DECK" once>CORTEX<span className="text-cyan">·</span>DECK</GlitchText>
+        </h1>
+      ) : (
+        <span className="flex items-center gap-2 text-sm text-muted">
+          <DeckIcon name="lock" size={16} />On-device
         </span>
-      </div>
+      )}
+      {home && (
+        <nav aria-label="More" className="deck-links">
+          <button type="button" className="deck-nav" onClick={() => navigate({ name: "prepost" })}>
+            <DeckIcon name="prepost" size={17} />Pre / Post
+          </button>
+          <button type="button" className="deck-nav" onClick={() => navigate({ name: "settings" })}>
+            <DeckIcon name="settings" size={19} />Settings
+          </button>
+        </nav>
+      )}
       {sound.supported && (
         <div className="flex gap-2">
           <Toggle
@@ -73,7 +92,7 @@ export function TopBar() {
                 />
               ))}
             </span>
-            DRONE
+            <span>Drone</span>
           </Toggle>
           <Toggle
             on={prefs.sfx}
@@ -92,7 +111,7 @@ export function TopBar() {
                 <path d="M8 4.2l3 3.6M11 4.2l-3 3.6" stroke="currentColor" strokeLinecap="round" />
               )}
             </svg>
-            SFX
+            <span>SFX</span>
           </Toggle>
         </div>
       )}

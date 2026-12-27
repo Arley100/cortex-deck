@@ -9,6 +9,9 @@ export function StatusChip({ status }: { status: BaselineStatus }) {
   if (status.kind === "calibrating") {
     text = `calibrating: ${status.runs}/${status.needed}`;
     color = "var(--color-muted)";
+  } else if (status.justCalibrated) {
+    text = "baseline set";
+    color = "var(--color-cyan)";
   } else if (status.today === null) {
     text = "no run today";
     color = "var(--color-muted)";
@@ -24,7 +27,7 @@ export function StatusChip({ status }: { status: BaselineStatus }) {
   }
   return (
     <span
-      className="inline-flex items-center gap-1.5 rounded-sm border px-1.5 py-0.5 font-mono text-[10px] tracking-wide whitespace-nowrap"
+      className="inline-flex items-center gap-1.5 status-chip rounded-md border px-2 py-1 font-mono text-xs leading-tight"
       style={{
         color,
         borderColor: `color-mix(in srgb, ${color} 45%, transparent)`,
@@ -38,7 +41,7 @@ export function StatusChip({ status }: { status: BaselineStatus }) {
               key={i}
               className="h-[7px] w-[3px]"
               style={{
-                background: i < status.runs ? "var(--color-cyan)" : "var(--color-edge)",
+                background: i < status.runs ? "var(--color-cyan)" : "#475879",
               }}
             />
           ))}

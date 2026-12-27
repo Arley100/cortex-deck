@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { PlayHint, usePlayKeys, timedPress } from "../controls";
 import { GameShell } from "../../components/GameShell";
 import { Results } from "../../components/Results";
 import { StatLine } from "../../components/StatLine";
@@ -23,7 +24,8 @@ type Phase = "intro" | "wait" | "go" | "early" | "done";
 export function ReactionDrill({ config, onComplete, onExit }: Props) {
   const [phase, setPhase] = useState<Phase>("intro");
   const [times, setTimes] = useState<number[]>([]);
-  const setHandle = useRunHandle();
+  const active = phase !== "intro" && phase !== "done";
+  const { setHandle, interrupted } = useRunHandle(active, () => setPhaseBoth("intro"));
 
   const tlRef = useRef<Timeline | null>(null);
   const rngRef = useRef<Rng>(createRng(0));
@@ -96,6 +98,8 @@ export function ReactionDrill({ config, onComplete, onExit }: Props) {
     }
   };
 
+  usePlayKeys(active, "space", handleTap);
+
   const score = phase === "done" ? scoreReaction(eventsRef.current) : null;
   const panelColor =
     phase === "go" ? "var(--color-green)" : phase === "early" ? "var(--color-rose)" : null;
@@ -113,12 +117,13 @@ export function ReactionDrill({ config, onComplete, onExit }: Props) {
             </Btn>
           }
         >
-          The panel is dark, then turns <b className="text-green">green</b>. Tap the
-          instant it does. {config.trials} trials, we keep your fastest. Don't jump early.
+          Tap when the panel turns <b className="text-green">green</b>.
+          If you tap early, tap again to retry that trial.
+          <PlayHint interrupted={interrupted} control="space" />
         </DrillIntro>
       )}
-      {(phase === "wait" || phase === "go" || phase === "early") && (
-        <div className="flex w-full flex-col items-center gap-5">
+      {active && (
+        <div data-play-controls className="flex touch-manipulation select-none w-full flex-col items-center gap-5">
           <TrialMeter
             current={Math.min(trialRef.current, config.trials - 1)}
             total={config.trials}
@@ -127,7 +132,8 @@ export function ReactionDrill({ config, onComplete, onExit }: Props) {
           {/* no motion while waiting: an animation could act as a timing cue */}
           <button
             type="button"
-            onClick={handleTap}
+            aria-keyshortcuts="Space"
+            {...timedPress(handleTap)}
             className={`relative flex h-72 w-full items-center justify-center overflow-hidden rounded-2xl border ${
               phase === "early" ? "shake" : ""
             } ${panelColor ? "" : "glass"}`}
@@ -156,7 +162,7 @@ export function ReactionDrill({ config, onComplete, onExit }: Props) {
             >
               {phase === "wait" && "WAIT…"}
               {phase === "go" && "TAP"}
-              {phase === "early" && "TOO SOON: TAP TO RETRY"}
+              {phase === "early" && "TOO SOON · TAP TO RETRY"}
             </span>
           </button>
           <div className="h-5 font-mono text-xs tracking-[0.2em] text-muted">

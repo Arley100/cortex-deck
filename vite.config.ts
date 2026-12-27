@@ -7,6 +7,9 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   test: {
     environment: "jsdom",
+    // Keep DOM rendering and IndexedDB callbacks responsive on shared runners.
+    maxWorkers: 4,
+    minWorkers: 1,
     setupFiles: ["./src/test/setup.ts"],
   },
 });

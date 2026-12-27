@@ -2,167 +2,120 @@ import type { PointerEvent } from "react";
 import { sound } from "../../audio/engine";
 import { accentVar } from "../../components/accent";
 import { Btn } from "../../components/Btn";
-import { GlitchText } from "../../components/GlitchText";
+import { DeckIcon } from "../../components/DeckIcons";
+import { ResetScene } from "../../components/ResetScene";
 import { StatusChip } from "../../components/StatusChip";
-import { PipSays } from "../../mascot/PipSays";
+import { lengths } from "../drillLengths";
 import { homeGreeting } from "../../mascot/mood";
 import { useAppStore } from "../store";
-import { useDrillStatuses, type DrillStatusRow } from "../useDrillStatuses";
+import { drillStatuses, useDrillStatuses, type DrillStatusRow } from "../useDrillStatuses";
 
-/** feeds the card's spotlight gradient with the pointer position */
+const emptyRows = drillStatuses([]);
+
+/** Feeds the card's existing spotlight gradient with the pointer position. */
 function trackSpotlight(e: PointerEvent<HTMLElement>) {
   const r = e.currentTarget.getBoundingClientRect();
   e.currentTarget.style.setProperty("--mx", `${e.clientX - r.left}px`);
   e.currentTarget.style.setProperty("--my", `${e.clientY - r.top}px`);
 }
 
-function DrillCard({ row, index, onOpen }: { row: DrillStatusRow; index: number; onOpen: () => void }) {
-  const color = accentVar[row.accent];
+function DrillCard({ row, index, loading }: { row: DrillStatusRow; index: number; loading: boolean }) {
+  const navigate = useAppStore((s) => s.navigate);
+  const unavailable = useAppStore((s) => s.historyUnavailable);
   return (
     <button
       type="button"
       onClick={() => {
         sound.play("tap");
-        onOpen();
+        navigate({ name: "drill", id: row.id });
       }}
       onPointerMove={trackSpotlight}
-      className="glass spotlight rise group flex flex-col gap-3 rounded-xl p-3.5 text-left transition duration-300 hover:-translate-y-0.5 active:scale-[0.98] sm:p-4"
-      style={{
-        ["--c" as string]: color,
-        ["--d" as string]: `${120 + index * 60}ms`,
-      }}
+      className="glass spotlight rise drill-card group"
+      style={{ ["--c" as string]: accentVar[row.accent], ["--d" as string]: `${60 + index * 35}ms` }}
     >
-      <div className="flex w-full items-start justify-between">
-        <div
-          aria-hidden="true"
-          className="flex h-10 w-10 items-center justify-center rounded-full text-lg transition duration-300 group-hover:scale-110"
-          style={{
-            color,
-            background: `radial-gradient(circle, color-mix(in srgb, ${color} 20%, transparent), transparent 72%)`,
-            boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 38%, transparent)`,
-          }}
-        >
-          {row.glyph}
-        </div>
-        <span className="font-mono text-[10px] tracking-[0.2em] text-muted">
-          {String(index + 1).padStart(2, "0")}
+      <span className="flex w-full items-center justify-between gap-1">
+        <span className="drill-icon"><DeckIcon name={row.id} size={28} /></span>
+        <span className="flex items-center gap-1.5 font-mono text-xs text-muted">
+          <DeckIcon name="time" size={15} />{lengths[row.id]}
         </span>
-      </div>
-      <div className="min-w-0">
-        <div className="flex items-center gap-1.5 text-[17px] leading-tight font-semibold">
-          {row.name}
-          <span
-            aria-hidden="true"
-            className="text-sm opacity-0 transition duration-300 group-hover:translate-x-0.5 group-hover:opacity-100"
-            style={{ color }}
-          >
-            →
-          </span>
-        </div>
-        <div className="mt-0.5 truncate font-mono text-[10px] tracking-wider text-muted">
-          {row.faculty.toUpperCase()}
-        </div>
-      </div>
-      <StatusChip status={row.status} />
+      </span>
+      <span className="mt-3 text-lg leading-tight font-bold tracking-tight sm:text-[1.4rem]">{row.name}</span>
+      <span className="mt-0.5 text-sm text-muted first-letter:uppercase sm:text-base">
+        {row.faculty}{row.id === "nback" && row.last10.length > 0 ? ` · ${row.variant}` : ""}
+      </span>
+      <span className="mt-auto flex w-full items-center justify-between pt-3">
+        {loading ? <span className="text-xs text-muted">Loading history…</span> : unavailable ? <span className="text-xs text-muted">History unavailable</span> : <StatusChip status={row.status} />}
+        <span className="hidden text-[var(--c)] opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100 sm:block">
+          <DeckIcon name="play" size={16} />
+        </span>
+      </span>
     </button>
   );
 }
 
-function Tally({ rows }: { rows: DrillStatusRow[] }) {
-  const today = (k: "above" | "at" | "below") =>
-    rows.filter((r) => r.status.kind === "ready" && r.status.today === k).length;
-  const cells = [
-    { label: "ABOVE", value: today("above"), color: "var(--color-green)" },
-    { label: "AT", value: today("at"), color: "var(--color-cyan)" },
-    { label: "BELOW", value: today("below"), color: "var(--color-amber)" },
-    {
-      label: "CALIBRATING",
-      value: rows.filter((r) => r.status.kind === "calibrating").length,
-      color: "var(--color-muted)",
-    },
-  ];
+function Today({ rows }: { rows: DrillStatusRow[] }) {
+  const comparisons = rows.flatMap(({ status }) =>
+    status.kind === "ready" && status.today ? [status.today] : [],
+  );
   return (
-    <dl className="grid grid-cols-4 divide-x divide-edge border-t border-edge pt-3">
-      {cells.map((c) => (
-        <div key={c.label} className="flex flex-col-reverse items-center gap-0.5 px-1">
-          <dt className="font-mono text-[8.5px] tracking-[0.18em] text-muted">{c.label}</dt>
-          <dd className="font-mono text-lg font-bold tabular-nums" style={{ color: c.color }}>
-            {c.value}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <section aria-label="Today" className="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
+      <p>{homeGreeting(rows).line}</p>
+      {comparisons.length > 0 && (
+        <dl className="flex gap-4">
+          {(["above", "at", "below"] as const).map((kind) => (
+            <div key={kind} className="flex flex-row-reverse items-baseline gap-1">
+              <dt>{kind}</dt><dd className="font-mono text-fg">{comparisons.filter((t) => t === kind).length}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </section>
   );
 }
 
 export function Home() {
   const navigate = useAppStore((s) => s.navigate);
+  const unavailable = useAppStore((s) => s.historyUnavailable);
   const rows = useDrillStatuses();
-  const greeting = rows ? homeGreeting(rows) : null;
-
+  const writeFailed = useAppStore((s) => s.storageUnavailable);
   return (
     <>
-      <section className="mb-6 text-center sm:text-left">
-        <div className="rise mb-4 inline-flex items-center gap-2 rounded-full border border-violet/30 bg-violet/10 px-3 py-1 font-mono text-[10px] tracking-[0.2em] text-violet">
-          <span aria-hidden="true">✦</span> FOCUS RECOVERY CONSOLE
+      <section className="reset-banner rise" aria-labelledby="reset-heading">
+        <ResetScene />
+        <div className="reset-copy relative">
+          <p className="flex items-center gap-2 font-mono text-xs font-semibold tracking-[.16em] text-cyan uppercase">
+            <DeckIcon name="time" size={17} />{lengths.gonogo} · Go / No-Go
+          </p>
+          <h2 id="reset-heading" className="mt-3 text-[clamp(2.1rem,5vw,3.5rem)] leading-none font-bold tracking-[-.05em]">
+            Quick reset
+          </h2>
+          <p className="mt-3 max-w-[22rem] text-base leading-snug text-ice sm:text-lg">
+            Take a break from scrolling. Play one round, then start your task.
+          </p>
+          <Btn solid className="mt-6" onClick={() => navigate({ name: "drill", id: "gonogo", resetTask: "" })}>
+            <DeckIcon name="play" size={17} />Start reset
+          </Btn>
         </div>
-        <h1
-          className="rise text-[2.6rem] leading-none font-bold tracking-tight sm:text-6xl"
-          style={{ ["--d" as string]: "60ms" }}
-        >
-          <GlitchText text="CORTEX·DECK">
-            CORTEX<span className="text-cyan">·</span>DECK
-          </GlitchText>
-        </h1>
-        <p
-          className="rise thin-wide mt-3 text-[10.5px] tracking-[0.2em] text-muted sm:text-xs sm:tracking-[0.32em]"
-          style={{ ["--d" as string]: "100ms" }}
-        >
-          Six drills · honest scores · your own baseline
-        </p>
       </section>
 
-      <section
-        aria-label="Today"
-        className="glass hud-corners rise mb-6 flex flex-col gap-3 rounded-2xl p-4"
-        style={{ ["--d" as string]: "140ms" }}
-      >
-        {greeting ? (
-          <PipSays mood={greeting.mood} line={greeting.line} size={84} />
-        ) : (
-          <div className="h-[105px]" />
-        )}
-        {rows && <Tally rows={rows} />}
-      </section>
-
-      <h2 className="mb-3 font-mono text-[10px] tracking-[0.3em] text-muted">DRILLS</h2>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-        {(rows ?? []).map((row, i) => (
-          <DrillCard
-            key={row.id}
-            row={row}
-            index={i}
-            onOpen={() => navigate({ name: "drill", id: row.id })}
-          />
-        ))}
+      <div className="mt-6 mb-3 flex items-center justify-between gap-2 sm:mt-8 sm:mb-4">
+        <h2 className="text-xl font-bold tracking-tight sm:text-2xl">Practice drills</h2>
+        <button type="button" className="deck-nav text-cyan" onClick={() => navigate({ name: "faculties" })}>
+          <DeckIcon name="faculties" size={17} />My baselines
+        </button>
       </div>
+      {(unavailable || writeFailed) && (
+        <p role="status" className="mb-4 text-sm text-amber">Local storage had a problem. You can play, but changes may not be saved.</p>
+      )}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3" aria-busy={!rows}>
+        {(rows ?? emptyRows).map((row, i) => <DrillCard loading={!rows} key={row.id} row={row} index={i} />)}
+      </div>
+      {rows && !unavailable && rows.some((r) => r.last10.length) && <Today rows={rows} />}
 
-      <nav aria-label="More" className="mt-6 grid grid-cols-3 gap-3">
-        <Btn onClick={() => navigate({ name: "faculties" })} accent="cyan" className="w-full px-2 text-[11px]">
-          FACULTIES
-        </Btn>
-        <Btn onClick={() => navigate({ name: "prepost" })} accent="violet" className="w-full px-2 text-[11px]">
-          PRE / POST
-        </Btn>
-        <Btn onClick={() => navigate({ name: "settings" })} accent="muted" className="w-full px-2 text-[11px]">
-          SETTINGS
-        </Btn>
-      </nav>
-
-      <p className="mt-auto pt-8 text-center text-xs leading-relaxed text-muted">
-        These drills train the practiced task; transfer to anything else is limited. You
-        get better at what you practice. Enjoy the reps.
-      </p>
+      <footer className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-edge pt-4 text-sm text-muted">
+        <span className="flex items-center gap-2"><DeckIcon name="lock" size={16} />On this device only</span>
+        <span>Three runs set a baseline for each drill and difficulty.</span>
+      </footer>
     </>
   );
 }

@@ -1,8 +1,12 @@
+import type { DrillId } from "../engine/types";
+import { validSetting } from "./validation";
 import { db, type CortexDeckDB } from "./db";
 
 export interface PrePostSession {
   /** shared tag on both halves of the session */
   tag: string;
+  /** Original order survives changes to Settings. Older sessions store only a tag. */
+  batteryDrills?: DrillId[];
 }
 
 export interface SoundPrefs {
@@ -14,8 +18,8 @@ export interface SoundPrefs {
 
 export interface AppSettings {
   /** drills chosen for the pre/post battery */
-  batteryDrills: string[];
-  /** a pre battery is done and the post battery is still pending */
+  batteryDrills: DrillId[];
+  /** a battery is in progress, or an after battery is pending */
   activePrePost: PrePostSession | null;
   sound: SoundPrefs;
 }
@@ -30,7 +34,7 @@ export function createSettingsRepo(database: CortexDeckDB = db) {
   return {
     async get(): Promise<AppSettings> {
       const rows = await database.settings.toArray();
-      const stored = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+      const stored = Object.fromEntries(rows.filter(validSetting).map((r) => [r.key, r.value]));
       return { ...DEFAULT_SETTINGS, ...stored } as AppSettings;
     },
 

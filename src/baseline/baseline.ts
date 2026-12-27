@@ -52,26 +52,30 @@ export function deviation(
 
 export type BaselineStatus =
   | { kind: "calibrating"; runs: number; needed: number }
-  | { kind: "ready"; baseline: number; today: Deviation | null };
+  | { kind: "ready"; baseline: number; today: Deviation | null; justCalibrated?: true };
 
 /**
  * Status for a drill+variant. `history` is ordered oldest to newest and
- * excludes nothing; `todayValue` is the latest run from the current day, if
- * any.
+ * includes the latest run. When todayValue is present it must be the last
+ * item of history. Use the same *prior* median as the results screen.
  */
 export function baselineStatus(
   history: readonly number[],
   todayValue: number | null,
   higherIsBetter: boolean,
 ): BaselineStatus {
-  const baseline = computeBaseline(history);
-  if (baseline === null) {
+  if (history.length < BASELINE_MIN_RUNS) {
     return {
       kind: "calibrating",
       runs: history.length,
       needed: BASELINE_MIN_RUNS,
     };
   }
+  if (todayValue !== null && history.length === BASELINE_MIN_RUNS) {
+    return { kind: "ready", baseline: median(history), today: null, justCalibrated: true };
+  }
+  const prior = todayValue === null ? history : history.slice(0, -1);
+  const baseline = median(prior.slice(-BASELINE_WINDOW));
   return {
     kind: "ready",
     baseline,

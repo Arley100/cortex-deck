@@ -91,6 +91,7 @@ export function ConstellationField({ calm }: { calm: boolean }) {
 
     const draw = () => {
       const isCalm = calmRef.current;
+      if (isCalm) shards.length = 0;
       // ease between full and calm instead of snapping
       fade += ((isCalm ? 0.4 : 1) - fade) * 0.05;
       const speed = reduced ? 0 : isCalm ? 0.35 : 1;

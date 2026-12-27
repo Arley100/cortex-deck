@@ -87,6 +87,25 @@ describe("runCountdown", () => {
     expect(ticks).toEqual([2, 1, 0]);
   });
 
+  it("uses elapsed time when a delayed tick misses a second boundary", () => {
+    const ticks: number[] = [];
+    const now = vi.spyOn(performance, "now");
+    try {
+      now.mockReturnValue(0);
+      const done = vi.fn();
+      runCountdown(3, (remaining) => ticks.push(remaining), done);
+      now.mockReturnValue(2400);
+      vi.advanceTimersByTime(1000);
+      expect(ticks).toEqual([1]);
+      now.mockReturnValue(3000);
+      vi.advanceTimersByTime(600);
+      expect(ticks).toEqual([1, 0]);
+      expect(done).toHaveBeenCalledOnce();
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it("cancel stops the countdown", () => {
     const ticks: number[] = [];
     const handle = runCountdown(

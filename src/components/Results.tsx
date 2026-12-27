@@ -18,16 +18,43 @@ interface ResultsProps {
 
 export function Results({ headline, tag, accent, children, onAgain, onExit }: ResultsProps) {
   const color = accentVar[accent];
+  const screen = useAppStore((s) => s.screen);
+  const navigate = useAppStore((s) => s.navigate);
   const last = useAppStore((s) => s.lastVerdict);
   const ready = last?.status === "ready" ? last : null;
   const reaction = ready ? reactionFor(ready.verdict, ready.unit) : null;
 
+  const warning = last?.status === "unsaved" && (
+    <p role="status" className="text-sm text-amber">Couldn’t save this run. Your score is shown below.</p>
+  );
+
+  if (screen.name === "drill" && screen.resetTask !== undefined) {
+    const task = screen.resetTask.trim();
+    return (
+      <div className="rise flex w-full flex-col gap-5">
+        <PipSays mood="wave" line="Round complete. Time for your next step." size={76} />
+        <section className="glass hud-corners flex flex-col gap-4 rounded-2xl p-5 text-center">
+          <h2 className="font-mono text-xs tracking-widest text-cyan uppercase">Your next step</h2>
+          <p className="text-2xl font-semibold text-balance wrap-anywhere">{task || "Start one small part of your task."}</p>
+          <Btn solid onClick={() => navigate({ name: "focus", task })}>Start my task</Btn>
+        </section>
+        {warning}
+        <details className="glass rounded-xl px-4 py-3">
+          <summary className="font-medium text-ice">Round details · {headline} {tag}</summary>
+          {reaction && <p className="my-3 text-sm text-muted">{reaction.line}</p>}
+          {children}
+        </details>
+      </div>
+    );
+  }
+
   return (
     <div className="flex w-full flex-col items-center gap-5" style={{ ["--c" as string]: color }}>
+      {warning}
       <div className="rise w-full">
         <PipSays
           mood={reaction?.mood ?? "idle"}
-          line={reaction?.line ?? null}
+          line={reaction?.line ?? (warning ? "Your score is available for this round." : null)}
           sounds={reaction?.sounds}
           size={92}
         />
@@ -66,11 +93,11 @@ export function Results({ headline, tag, accent, children, onAgain, onExit }: Re
         </div>
       )}
       <div className="rise flex w-full gap-3" style={{ ["--d" as string]: "300ms" }}>
-        <Btn onClick={onAgain} accent={accent} solid className="flex-1">
-          AGAIN
-        </Btn>
-        <Btn onClick={onExit} accent="muted" className="flex-1">
+        <Btn onClick={onExit} accent={accent} solid className="flex-1">
           MENU
+        </Btn>
+        <Btn onClick={onAgain} accent="muted" className="flex-1">
+          AGAIN
         </Btn>
       </div>
     </div>

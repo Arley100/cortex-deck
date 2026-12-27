@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { PlayHint, usePlayKeys, timedPress } from "../controls";
 import { GameShell } from "../../components/GameShell";
 import { Results } from "../../components/Results";
 import { StatLine } from "../../components/StatLine";
@@ -35,7 +36,8 @@ export function GoNoGoDrill({ config, onComplete, onExit }: Props) {
   const [counts, setCounts] = useState({ hits: 0, commissions: 0 });
   const [flash, triggerFlash] = useFlash<"ok" | "no">(160);
   const [events, setEvents] = useState<TrialEvent[]>([]);
-  const setHandle = useRunHandle();
+  const active = phase === "run";
+  const { setHandle, interrupted } = useRunHandle(active, () => setPhase("intro"));
 
   const eventsRef = useRef<TrialEvent[]>([]);
   const stimuliRef = useRef<Stim[]>([]);
@@ -93,6 +95,8 @@ export function GoNoGoDrill({ config, onComplete, onExit }: Props) {
 
   const tap = () => {
     if (phase !== "run" || !stimRef.current || respondedRef.current) return;
+    const rt = performance.now() - stimAtRef.current;
+    if (rt >= config.windowMs) return;
     respondedRef.current = true;
     const i = trialNoRef.current;
     if (stimRef.current === "go") {
@@ -100,7 +104,7 @@ export function GoNoGoDrill({ config, onComplete, onExit }: Props) {
         trial: i,
         kind: "target",
         response: "hit",
-        rt: performance.now() - stimAtRef.current,
+        rt,
       });
       setCounts((c) => ({ ...c, hits: c.hits + 1 }));
       sound.play("good");
@@ -112,6 +116,8 @@ export function GoNoGoDrill({ config, onComplete, onExit }: Props) {
       triggerFlash("no");
     }
   };
+
+  usePlayKeys(active, "space", tap);
 
   const score = phase === "done" ? scoreGoNoGo(events) : null;
 
@@ -131,17 +137,18 @@ export function GoNoGoDrill({ config, onComplete, onExit }: Props) {
             </Btn>
           }
         >
-          Tap fast on a <b className="text-green">green circle</b>. Do{" "}
-          <b className="text-rose">nothing</b> on a <b className="text-rose">red square</b>.
-          It's easy to go; the skill is stopping.
+          Tap the <b className="text-green">green circle</b> as soon as it appears.
+          Hold still for a <b className="text-rose">red square</b>.
+          <PlayHint interrupted={interrupted} control="space" />
         </DrillIntro>
       )}
       {phase === "run" && (
-        <div className="flex w-full flex-col items-center gap-5">
+        <div data-play-controls className="flex touch-manipulation select-none w-full flex-col items-center gap-5">
           <TrialMeter current={trialNo} total={config.trials} color="var(--color-blue)" />
           <button
             type="button"
-            onClick={tap}
+            aria-keyshortcuts="Space"
+            {...timedPress(tap)}
             aria-label="tap on green"
             className="glass hud-corners flex h-72 w-full items-center justify-center rounded-2xl transition-colors duration-100"
             style={{ ["--c" as string]: edge ?? "var(--color-blue)", borderColor: edge }}
@@ -194,7 +201,7 @@ export function GoNoGoDrill({ config, onComplete, onExit }: Props) {
           <StatLine label="CORRECT STOPS" value={score.breakdown.correctStops ?? 0} accent="green" />
           <StatLine label="SLIPPED (tapped red)" value={score.breakdown.commissions ?? 0} accent="rose" />
           <StatLine label="MISSED (no tap on go)" value={score.breakdown.omissions ?? 0} accent="rose" />
-          <StatLine label="AVG GO SPEED" value={`${score.breakdown.meanGoRt ?? 0} ms`} />
+          <StatLine label="AVG GO SPEED" value={score.breakdown.hits ? `${score.breakdown.meanGoRt} ms` : "No hits"} />
           <StatLine label="D-PRIME" value={(score.dPrime ?? 0).toFixed(2)} accent="blue" />
         </Results>
       )}

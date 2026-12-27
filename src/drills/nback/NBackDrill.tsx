@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { PlayHint, usePlayKeys } from "../controls";
 import { GameShell } from "../../components/GameShell";
 import { Results } from "../../components/Results";
 import { StatLine } from "../../components/StatLine";
@@ -15,6 +16,7 @@ import type { NBackConfig } from "./score";
 
 interface Props {
   config: NBackConfig;
+  variant?: string;
   onComplete: (events: TrialEvent[], meta: RunMeta) => void;
   onExit: () => void;
 }
@@ -22,14 +24,16 @@ interface Props {
 type Phase = "intro" | "run" | "done";
 type Flash = "hit" | "fa" | "miss" | null;
 
-export function NBackDrill({ config, onComplete, onExit }: Props) {
+export function NBackDrill({ config, variant, onComplete, onExit }: Props) {
+  const fixedN = variant === "3-back" ? 3 : variant === "2-back" ? 2 : null;
   const [phase, setPhase] = useState<Phase>("intro");
-  const [n, setN] = useState(2);
+  const [n, setN] = useState(fixedN ?? 2);
   const [activeCell, setActiveCell] = useState<number | null>(null);
   const [flash, setFlash] = useState<Flash>(null);
   const [trialNo, setTrialNo] = useState(0);
   const [events, setEvents] = useState<TrialEvent[]>([]);
-  const setHandle = useRunHandle();
+  const active = phase === "run";
+  const { setHandle, interrupted } = useRunHandle(active, () => setPhase("intro"));
 
   const seqRef = useRef<number[]>([]);
   const eventsRef = useRef<TrialEvent[]>([]);
@@ -78,6 +82,7 @@ export function NBackDrill({ config, onComplete, onExit }: Props) {
               });
             }
           }
+          respondedRef.current = true;
           setActiveCell(null);
         },
         onDone: () => {
@@ -92,9 +97,10 @@ export function NBackDrill({ config, onComplete, onExit }: Props) {
 
   const callMatch = () => {
     if (phase !== "run" || respondedRef.current || activeCell === null) return;
+    const rt = performance.now() - shownAtRef.current;
+    if (rt >= config.isiMs) return;
     respondedRef.current = true;
     const i = trialNo;
-    const rt = performance.now() - shownAtRef.current;
     if (isMatch(i, n)) {
       eventsRef.current.push({ trial: i, kind: "target", response: "hit", rt });
       sound.play("good");
@@ -106,6 +112,8 @@ export function NBackDrill({ config, onComplete, onExit }: Props) {
     }
   };
 
+  usePlayKeys(active, "space", callMatch);
+
   const score = phase === "done" ? scoreNBack(events) : null;
   const glow =
     flash === "hit"
@@ -115,30 +123,37 @@ export function NBackDrill({ config, onComplete, onExit }: Props) {
         : "var(--color-cyan)";
 
   return (
-    <GameShell title="N-BACK" sub={`working memory · ${n}-back`} accent="cyan" onExit={onExit}>
+    <GameShell title="N-BACK" sub={phase === "intro" && !fixedN ? "working memory" : `working memory · ${n}-back`} accent="cyan" onExit={onExit}>
       {phase === "intro" && (
         <DrillIntro
           accent="cyan"
           glyph="◉"
-          specs={[`${config.trials} trials`, `${(config.isiMs / 1000).toFixed(1)} s pace`, "3 × 3 grid"]}
+          specs={[`${config.trials} trials`, `${(config.isiMs / 1000).toFixed(1)} s lit`, "3 × 3 grid"]}
           actions={
             <>
-              <Btn onClick={() => start(2)} big solid accent="cyan">
-                2-BACK
-              </Btn>
-              <Btn onClick={() => start(3)} big accent="violet">
-                3-BACK
-              </Btn>
+              {fixedN !== 3 && (
+                <Btn onClick={() => start(2)} big solid accent="cyan">
+                  2-BACK
+                </Btn>
+              )}
+              {fixedN !== 2 && (
+                <Btn onClick={() => start(3)} big solid={fixedN === 3} accent="violet">
+                  3-BACK
+                </Btn>
+              )}
             </>
           }
         >
-          A cell lights up every couple of seconds. Tap <b className="text-cyan">MATCH</b>{" "}
-          when the lit cell equals the one from <b className="text-cyan">N steps back</b>.
-          3-back is a real step up.
+          Tap <b className="text-cyan">MATCH</b> when the same cell lights up as{" "}
+          <b className="text-cyan">{fixedN ?? "N"} steps back</b>.{" "}
+          {fixedN === 3
+            ? "Compare the fourth cell with the first, then the fifth with the second."
+            : "For 2-back, compare the third cell with the first, then the fourth with the second."}
+          <PlayHint interrupted={interrupted} control="space" />
         </DrillIntro>
       )}
       {phase === "run" && (
-        <div className="flex w-full flex-col items-center gap-6">
+        <div data-play-controls className="flex touch-manipulation select-none w-full flex-col items-center gap-6">
           <TrialMeter current={trialNo} total={config.trials} color="var(--color-cyan)" />
           <div className="glass hud-corners grid grid-cols-3 gap-2.5 rounded-2xl p-3" style={{ ["--c" as string]: glow }}>
             {Array.from({ length: 9 }).map((_, i) => {

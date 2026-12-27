@@ -41,7 +41,8 @@ export function classifyRun(
       needed: BASELINE_MIN_RUNS,
     };
   }
-  const previousBest = higherIsBetter ? Math.max(...prior) : Math.min(...prior);
+  const better = higherIsBetter ? Math.max : Math.min;
+  const previousBest = prior.reduce((best, value) => better(best, value));
   const isBest = higherIsBetter ? score > previousBest : score < previousBest;
   if (isBest) return { kind: "personalBest", baseline, previousBest };
   return { kind: deviation(score, baseline, higherIsBetter), baseline };

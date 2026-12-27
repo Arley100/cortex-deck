@@ -10,7 +10,9 @@ describe("App shell", () => {
     for (const name of ["Stroop", "Sequence", "Math Sprint", "Reaction", "Go / No-Go"]) {
       expect(screen.getByText(name)).toBeInTheDocument();
     }
+    expect(screen.getByRole("button", { name: /64s N-Back/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /33s Go \/ No-Go/ })).toBeInTheDocument();
     // with an empty database every drill is calibrating
-    expect(screen.getAllByText("calibrating: 0/3")).toHaveLength(6);
+    expect(await screen.findAllByText("calibrating: 0/3")).toHaveLength(6);
   });
 });

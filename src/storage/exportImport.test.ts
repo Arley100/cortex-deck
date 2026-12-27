@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
 import { CortexDeckDB } from "./db";
-import { exportBundle, importBundle, serializeBundle } from "./exportImport";
+import { exportBundle, importBundle, serializeBundle, wipeData } from "./exportImport";
 import { createRunsRepo } from "./runsRepo";
 import type { RunRecord } from "./types";
 
@@ -64,6 +64,31 @@ describe("export and import", () => {
     });
     await importBundle(json, db);
     expect((await repo.all()).map((r) => r.score)).toEqual([10]);
+  });
+
+  it("rejects damaged records before replacing any runs or settings", async () => {
+    await db.runs.add(run({ score: 42 }));
+    await db.settings.put({ key: "sound", value: { sfx: false, ambient: true } });
+    const original = await exportBundle(db);
+    const invalid = [
+      { runs: [null] },
+      { runs: [run({ score: Number.NaN })] },
+      { runs: [run({ unit: "ms" })] },
+      { runs: [run({ variant: "battery" })] },
+      { runs: [run({ breakdown: { correct: Number.POSITIVE_INFINITY } })] },
+      { settings: [{ key: "batteryDrills", value: ["unknown", "reaction", "stroop"] }] },
+      { settings: [{ key: "batteryDrills", value: ["nback", "nback", "reaction"] }] },
+      { settings: [{ key: "activePrePost", value: { tag: "" } }] },
+      { settings: [{ key: "sound", value: null }] },
+      { settings: [...original.settings, ...original.settings] },
+    ];
+    for (const broken of invalid) {
+      await expect(importBundle(JSON.stringify({ ...original, ...broken }), db)).rejects.toThrow("Invalid");
+    }
+    expect(await db.runs.toArray()).toEqual(original.runs);
+    expect(await db.settings.toArray()).toEqual(original.settings);
+    await wipeData(db);
+    expect(await exportBundle(db)).toMatchObject({ runs: [], settings: [] });
   });
 
   it("rejects non-JSON and foreign files", async () => {

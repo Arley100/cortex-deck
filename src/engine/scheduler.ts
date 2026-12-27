@@ -46,6 +46,7 @@ export function runTrialLoop(opts: TrialLoopOptions): TrialLoopHandle {
  * One-second countdown for the timed drills (Stroop, Math Sprint).
  */
 export interface CountdownHandle {
+  readonly deadline: number;
   cancel: () => void;
 }
 
@@ -55,18 +56,21 @@ export function runCountdown(
   onDone: () => void,
 ): CountdownHandle {
   const tl = createTimeline();
-  let remaining = seconds;
-  tl.every(1000, () => {
-    remaining -= 1;
-    if (remaining <= 0) {
+  const deadline = performance.now() + seconds * 1000;
+  const tick = () => {
+    const msLeft = deadline - performance.now();
+    const remaining = Math.max(0, Math.ceil(msLeft / 1000));
+    onTick(remaining);
+    if (remaining === 0) {
       tl.cancel();
-      onTick(0);
       onDone();
       return;
     }
-    onTick(remaining);
-  });
-  return { cancel: () => tl.cancel() };
+    // Schedule the next second boundary, correcting for any delayed ticks.
+    tl.after(Math.ceil(msLeft - (remaining - 1) * 1000), tick);
+  };
+  tl.after(1000, tick);
+  return { deadline, cancel: () => tl.cancel() };
 }
 
 export type { Timeline };
