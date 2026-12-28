@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { PlayHint, timedPress, usePlayKeys } from "../controls";
 import { GameShell } from "../../components/GameShell";
 import { Results } from "../../components/Results";
 import { StatLine } from "../../components/StatLine";
@@ -34,28 +35,34 @@ interface Trial {
   inkCss: string;
 }
 
+export function makeStroopTrial(rng: Rng, incongruentRate: number): Trial {
+  const index = randInt(rng, INKS.length);
+  const word = INKS[index]!;
+  // A nonzero offset chooses one of the other inks uniformly.
+  const offset = rng() < incongruentRate ? 1 + randInt(rng, INKS.length - 1) : 0;
+  const ink = INKS[(index + offset) % INKS.length]!;
+  return { word: word.name, inkName: ink.name, inkCss: ink.css };
+}
+
 export function StroopDrill({ config, onComplete, onExit }: Props) {
   const [phase, setPhase] = useState<Phase>("intro");
   const [trial, setTrial] = useState<Trial | null>(null);
   const [timeLeft, setTimeLeft] = useState(config.seconds);
   const [flash, triggerFlash] = useFlash<"ok" | "no">(150);
   const [events, setEvents] = useState<TrialEvent[]>([]);
-  const setHandle = useRunHandle();
+  const active = phase === "run";
+  const { setHandle, interrupted } = useRunHandle(active, () => setPhase("intro"));
 
   const rngRef = useRef<Rng>(createRng(0));
   const eventsRef = useRef<TrialEvent[]>([]);
   const trialRef = useRef<Trial | null>(null);
   const trialNoRef = useRef(0);
   const shownAtRef = useRef(0);
+  const deadlineRef = useRef(0);
 
   const next = () => {
     const rng = rngRef.current;
-    const word = INKS[randInt(rng, 4)] as (typeof INKS)[number];
-    let ink = INKS[randInt(rng, 4)] as (typeof INKS)[number];
-    if (rng() < config.incongruentRate) {
-      while (ink.name === word.name) ink = INKS[randInt(rng, 4)] as (typeof INKS)[number];
-    }
-    const t = { word: word.name, inkName: ink.name, inkCss: ink.css };
+    const t = makeStroopTrial(rng, config.incongruentRate);
     trialRef.current = t;
     shownAtRef.current = performance.now();
     setTrial(t);
@@ -67,24 +74,20 @@ export function StroopDrill({ config, onComplete, onExit }: Props) {
     trialNoRef.current = 0;
     setTimeLeft(config.seconds);
     setPhase("run");
-    setHandle(
-      runCountdown(
-        config.seconds,
-        (remaining) => setTimeLeft(remaining),
-        () => {
-          const done = eventsRef.current;
-          setEvents(done);
-          setPhase("done");
-          onComplete(done, {});
-        },
-      ),
-    );
+    const timer = runCountdown(config.seconds, setTimeLeft, () => {
+      const done = eventsRef.current;
+      setEvents(done);
+      setPhase("done");
+      onComplete(done, {});
+    });
+    deadlineRef.current = timer.deadline;
+    setHandle(timer);
     next();
   };
 
   const answer = (pickedName: string) => {
     const t = trialRef.current;
-    if (phase !== "run" || !t) return;
+    if (phase !== "run" || performance.now() >= deadlineRef.current || !t) return;
     const correct = pickedName === t.inkName;
     eventsRef.current.push({
       trial: trialNoRef.current++,
@@ -99,6 +102,11 @@ export function StroopDrill({ config, onComplete, onExit }: Props) {
   };
 
   const correctCount = eventsRef.current.filter((e) => e.response === "correct").length;
+  usePlayKeys(active, "digits", (index) => {
+    const ink = INKS[index];
+    if (ink) answer(ink.name);
+  });
+
   const score = phase === "done" ? createScoreStroop(config.seconds)(events) : null;
 
   return (
@@ -114,12 +122,13 @@ export function StroopDrill({ config, onComplete, onExit }: Props) {
             </Btn>
           }
         >
-          Tap the button matching the <b className="text-violet">ink color</b>, not the
-          word. {config.seconds} seconds. The urge to read the word is the enemy.
+          Match the <b className="text-violet">ink color</b>. If you see{" "}
+          <b className="text-rose">BLUE</b> printed in red, choose RED.
+          <PlayHint interrupted={interrupted} control="digits" />
         </DrillIntro>
       )}
       {phase === "run" && trial && (
-        <div className="flex w-full flex-col items-center gap-6">
+        <div data-play-controls className="flex touch-manipulation select-none w-full flex-col items-center gap-6">
           <TimeBar left={timeLeft} total={config.seconds} color="var(--color-violet)" />
           <div className="w-full text-left font-mono text-[10px] tracking-[0.25em] text-muted">
             <span className="tabular-nums text-fg">{correctCount}</span> CORRECT
@@ -152,16 +161,20 @@ export function StroopDrill({ config, onComplete, onExit }: Props) {
             </span>
           </div>
           <div className="grid w-full grid-cols-2 gap-3">
-            {INKS.map((c) => (
+            {INKS.map((c, i) => (
               <button
                 key={c.name}
                 type="button"
-                onClick={() => answer(c.name)}
+                aria-keyshortcuts={String(i + 1)}
+                {...timedPress(() => answer(c.name))}
                 className="hud-btn hud-btn-lg hud-btn-solid w-full"
                 style={{ ["--c" as string]: c.css }}
               >
                 <span aria-hidden="true" className="hud-btn-edge" />
                 <span aria-hidden="true" className="hud-btn-fill" />
+                <span aria-hidden="true" className="absolute left-3 hidden text-xs opacity-70 pointer-fine:block">
+                  {i + 1}
+                </span>
                 {c.name}
               </button>
             ))}

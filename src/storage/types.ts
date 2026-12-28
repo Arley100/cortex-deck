@@ -19,6 +19,8 @@ export interface RunRecord {
   sessionTag?: string;
   /** "pre" | "post" when part of a pre/post battery */
   phase?: "pre" | "post";
+  /** N-back level within a shortened battery. Old batteries didn't record it. */
+  batteryVariant?: string;
 }
 
 export interface SettingRecord {

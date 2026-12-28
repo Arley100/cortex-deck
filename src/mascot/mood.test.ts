@@ -20,7 +20,7 @@ describe("reactionFor", () => {
 
   it("states the comparison with units", () => {
     expect(reactionFor({ kind: "below", baseline: 312.5 }, "ms").line).toBe(
-      "Below your baseline of 312.5 ms today. Another rep?",
+      "Below your baseline of 312.5 ms today.",
     );
     expect(reactionFor({ kind: "personalBest", baseline: 20, previousBest: 24 }, "count").line).toBe(
       "New personal best. Your previous best was 24.",
@@ -60,11 +60,11 @@ describe("homeGreeting", () => {
     status: { kind: "calibrating", runs, needed: 3 },
   });
 
-  it("prescribes reps for drills below baseline first", () => {
+  it("reports drills below baseline first", () => {
     const g = homeGreeting([ready("Stroop", "below"), ready("Reaction", "below"), cal("N-Back", 1)]);
     expect(g.mood).toBe("encourage");
     expect(g.line).toBe(
-      "Stroop and Reaction are below your baseline today. A few targeted reps there?",
+      "Stroop and Reaction are below your baseline today.",
     );
     expect(homeGreeting([ready("Stroop", "below")]).line).toMatch(/^Stroop is below/);
   });
@@ -77,7 +77,7 @@ describe("homeGreeting", () => {
 
   it("counts drills still calibrating", () => {
     expect(homeGreeting([cal("A", 2), ready("B", null)]).line).toBe(
-      "1 of 2 drills still calibrating. Three runs each sets the baseline.",
+      "1 of 2 drills still calibrating.",
     );
   });
 

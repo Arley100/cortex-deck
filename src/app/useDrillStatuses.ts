@@ -3,7 +3,8 @@ import { DRILLS } from "../drills/registry";
 import type { DrillId, ScoreUnit } from "../engine/types";
 import type { Accent } from "../components/accent";
 import { baselineStatus, type BaselineStatus } from "../baseline/baseline";
-import { runsRepo } from "../storage/runsRepo";
+import type { RunRecord } from "../storage/types";
+import { runsRepo, startOfDay } from "../storage/runsRepo";
 import { useAppStore } from "./store";
 
 export interface DrillStatusRow {
@@ -22,53 +23,70 @@ export interface DrillStatusRow {
   higherIsBetter: boolean;
 }
 
-/**
- * Per-drill baseline status for the home and faculties screens. Battery runs
- * are stored under the "battery" variant and are not considered here.
- */
+/** Read all chips from one chronological snapshot. Skip battery variants and
+ * future-dated records, including backups from a device with a fast clock. */
+export function drillStatuses(runs: RunRecord[], now = Date.now()): DrillStatusRow[] {
+  const day = startOfDay(now);
+  return DRILLS.map((entry) => {
+    const id = entry.definition.id;
+    const eligible = runs.filter(
+      (r) => r.timestamp <= now && r.drillId === id && entry.variantKeys.includes(r.variant),
+    );
+    const last = eligible.at(-1);
+    const variant = last?.variant ?? entry.variantKeys[0]!;
+    const values = eligible.filter((r) => r.variant === variant).map((r) => r.score);
+    const todayValue = last && last.timestamp >= day ? last.score : null;
+    const higherIsBetter = last?.higherIsBetter ?? id !== "reaction";
+    return {
+      id,
+      name: entry.definition.name,
+      faculty: entry.definition.faculty,
+      accent: entry.accent,
+      glyph: entry.glyph,
+      variant,
+      status: baselineStatus(values, todayValue, higherIsBetter),
+      todayValue,
+      last10: values.slice(-10),
+      unit: last?.unit ?? null,
+      higherIsBetter,
+    };
+  });
+}
+
 export function useDrillStatuses(): DrillStatusRow[] | null {
   const runsVersion = useAppStore((s) => s.runsVersion);
   const [rows, setRows] = useState<DrillStatusRow[] | null>(null);
 
   useEffect(() => {
-    let alive = true;
-    (async () => {
-      const out: DrillStatusRow[] = [];
-      for (const entry of DRILLS) {
-        const id = entry.definition.id;
-        let variant = entry.variantKeys[0] as string;
-        let latestTs = -1;
-        for (const v of entry.variantKeys) {
-          const runs = await runsRepo.forDrill(id, v);
-          const last = runs[runs.length - 1];
-          if (last && last.timestamp > latestTs) {
-            latestTs = last.timestamp;
-            variant = v;
-          }
-        }
-        const runs = await runsRepo.forDrill(id, variant);
-        const values = runs.map((r) => r.score);
-        const today = await runsRepo.latestToday(id, variant);
-        const higherIsBetter =
-          runs.length > 0 ? (runs[0] as (typeof runs)[number]).higherIsBetter : true;
-        out.push({
-          id,
-          name: entry.definition.name,
-          faculty: entry.definition.faculty,
-          accent: entry.accent,
-          glyph: entry.glyph,
-          variant,
-          status: baselineStatus(values, today ? today.score : null, higherIsBetter),
-          todayValue: today ? today.score : null,
-          last10: values.slice(-10),
-          unit: runs.length > 0 ? (runs[0] as (typeof runs)[number]).unit : null,
-          higherIsBetter,
-        });
+    let request = 0;
+    let timer: number;
+    const refresh = async () => {
+      const current = ++request;
+      window.clearTimeout(timer);
+      const tomorrow = new Date();
+      tomorrow.setHours(24, 0, 0, 0);
+      timer = window.setTimeout(refresh, tomorrow.getTime() - Date.now());
+      try {
+        const runs = await runsRepo.all();
+        if (request !== current) return;
+        useAppStore.setState({ historyUnavailable: false });
+        setRows(drillStatuses(runs));
+      } catch {
+        if (request !== current) return;
+        // Drills remain playable when IndexedDB is blocked.
+        useAppStore.setState({ historyUnavailable: true });
+        setRows(drillStatuses([]));
       }
-      if (alive) setRows(out);
-    })();
+    };
+    const onVisibility = () => {
+      if (!document.hidden) void refresh();
+    };
+    void refresh();
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      alive = false;
+      request++;
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [runsVersion]);
 

@@ -1,3 +1,4 @@
+import { validRun, validSetting } from "./validation";
 import { db, type CortexDeckDB } from "./db";
 import type { RunRecord, SettingRecord } from "./types";
 
@@ -12,10 +13,9 @@ export interface ExportBundleV1 {
 }
 
 export async function exportBundle(database: CortexDeckDB = db): Promise<ExportBundleV1> {
-  const [runs, settings] = await Promise.all([
-    database.runs.toArray(),
-    database.settings.toArray(),
-  ]);
+  const [runs, settings] = await database.transaction("r", database.runs, database.settings,
+    () => Promise.all([database.runs.toArray(), database.settings.toArray()]),
+  );
   return {
     app: "cortex-deck",
     version: 1,
@@ -41,14 +41,21 @@ export async function importBundle(
     throw new Error("file is not valid JSON");
   }
   const bundle = parsed as Partial<ExportBundleV1>;
-  if (bundle.app !== "cortex-deck" || bundle.version !== 1) {
+  if (!bundle || bundle.app !== "cortex-deck" || bundle.version !== 1) {
     throw new Error("file is not a cortex-deck export");
   }
   if (!Array.isArray(bundle.runs) || !Array.isArray(bundle.settings)) {
     throw new Error("export file is missing runs or settings");
   }
+  if (!bundle.runs.every(validRun)) {
+    throw new Error("Invalid run in file. Your existing data is unchanged.");
+  }
+  const settings = bundle.settings;
+  if (!settings.every(validSetting) || new Set(settings.map((s) => s.key)).size !== settings.length) {
+    throw new Error("Invalid settings in file. Your existing data is unchanged.");
+  }
   const runs = bundle.runs.map((r) => {
-    const { ...rest } = r as RunRecord;
+    const rest = { ...r };
     delete rest.id;
     return rest;
   });
@@ -56,7 +63,14 @@ export async function importBundle(
     await database.runs.clear();
     await database.settings.clear();
     await database.runs.bulkAdd(runs);
-    await database.settings.bulkPut(bundle.settings as SettingRecord[]);
+    await database.settings.bulkPut(settings);
   });
   return { runs: runs.length, settings: bundle.settings.length };
+}
+
+export async function wipeData(database: CortexDeckDB = db): Promise<void> {
+  await database.transaction("rw", database.runs, database.settings, async () => {
+    await database.runs.clear();
+    await database.settings.clear();
+  });
 }

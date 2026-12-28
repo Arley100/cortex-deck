@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { PlayHint, timedPress, usePlayKeys } from "../controls";
 import { GameShell } from "../../components/GameShell";
 import { Results } from "../../components/Results";
 import { StatLine } from "../../components/StatLine";
@@ -38,19 +39,21 @@ export function makeQuestion(rng: Rng, config: MathSprintConfig): Question {
     answer = a + b;
   } else if (op === "-") {
     a = randIntIn(rng, 20, 79);
-    b = randIntIn(rng, 5, a - 5 >= 5 ? a - 5 : 5);
+    b = randIntIn(rng, 5, a - 5);
     answer = a - b;
   } else {
     a = randIntIn(rng, 3, 12);
     b = randIntIn(rng, 3, 12);
     answer = a * b;
   }
-  const opts = new Set<number>([answer]);
-  while (opts.size < config.choices) {
-    const d = answer + randIntIn(rng, -config.distractorSpread, config.distractorSpread);
-    if (d >= 0) opts.add(d);
-  }
-  return { a, b, op, answer, choices: shuffle(rng, [...opts]) };
+  // Sample without replacement. An impossible configuration must never spin.
+  const pool = Array.from(
+    { length: 2 * config.distractorSpread + 1 },
+    (_, i) => answer - config.distractorSpread + i,
+  ).filter((value) => value >= 0 && value !== answer);
+  if (config.choices > pool.length + 1) throw new RangeError("Not enough distinct choices");
+  const wrong = shuffle(rng, pool).slice(0, config.choices - 1);
+  return { a, b, op, answer, choices: shuffle(rng, [answer, ...wrong]) };
 }
 
 export function MathSprintDrill({ config, onComplete, onExit }: Props) {
@@ -61,13 +64,15 @@ export function MathSprintDrill({ config, onComplete, onExit }: Props) {
   const [correctCount, setCorrectCount] = useState(0);
   const [flash, triggerFlash] = useFlash<"ok" | "no">(130);
   const [events, setEvents] = useState<TrialEvent[]>([]);
-  const setHandle = useRunHandle();
+  const active = phase === "run";
+  const { setHandle, interrupted } = useRunHandle(active, () => setPhase("intro"));
 
   const rngRef = useRef<Rng>(createRng(0));
   const eventsRef = useRef<TrialEvent[]>([]);
   const questionRef = useRef<Question | null>(null);
   const trialNoRef = useRef(0);
   const shownAtRef = useRef(0);
+  const deadlineRef = useRef(0);
   const streakRef = useRef(0);
 
   const next = () => {
@@ -86,24 +91,20 @@ export function MathSprintDrill({ config, onComplete, onExit }: Props) {
     setCorrectCount(0);
     setTimeLeft(config.seconds);
     setPhase("run");
-    setHandle(
-      runCountdown(
-        config.seconds,
-        (remaining) => setTimeLeft(remaining),
-        () => {
-          const done = eventsRef.current;
-          setEvents(done);
-          setPhase("done");
-          onComplete(done, {});
-        },
-      ),
-    );
+    const timer = runCountdown(config.seconds, setTimeLeft, () => {
+      const done = eventsRef.current;
+      setEvents(done);
+      setPhase("done");
+      onComplete(done, {});
+    });
+    deadlineRef.current = timer.deadline;
+    setHandle(timer);
     next();
   };
 
   const answer = (value: number) => {
     const q = questionRef.current;
-    if (phase !== "run" || !q) return;
+    if (phase !== "run" || performance.now() >= deadlineRef.current || !q) return;
     const correct = value === q.answer;
     eventsRef.current.push({
       trial: trialNoRef.current++,
@@ -124,6 +125,11 @@ export function MathSprintDrill({ config, onComplete, onExit }: Props) {
     next();
   };
 
+  usePlayKeys(active, "digits", (index) => {
+    const choice = question?.choices[index];
+    if (choice !== undefined) answer(choice);
+  });
+
   const score = phase === "done" ? scoreMathSprint(events) : null;
 
   return (
@@ -139,12 +145,13 @@ export function MathSprintDrill({ config, onComplete, onExit }: Props) {
             </Btn>
           }
         >
-          As many as you can in {config.seconds} seconds. Four choices, one right. Chain
-          correct answers for a streak.
+          Solve each expression and choose the right answer.
+          You have {config.seconds} seconds.
+          <PlayHint interrupted={interrupted} control="digits" />
         </DrillIntro>
       )}
       {phase === "run" && question && (
-        <div className="flex w-full flex-col items-center gap-6">
+        <div data-play-controls className="flex touch-manipulation select-none w-full flex-col items-center gap-6">
           <TimeBar left={timeLeft} total={config.seconds} color="var(--color-amber)" />
           <div className="flex w-full items-center justify-between font-mono text-[10px] tracking-[0.25em] text-muted">
             <span>
@@ -194,14 +201,18 @@ export function MathSprintDrill({ config, onComplete, onExit }: Props) {
           <div className="grid w-full grid-cols-2 gap-3">
             {question.choices.map((c, i) => (
               <button
-                key={`${trialNoRef.current}-${i}`}
+                key={i}
                 type="button"
-                onClick={() => answer(c)}
+                aria-keyshortcuts={String(i + 1)}
+                {...timedPress(() => answer(c))}
                 className="hud-btn hud-btn-lg w-full text-2xl tracking-normal"
                 style={{ ["--c" as string]: "var(--color-amber)", color: "var(--color-fg)" }}
               >
                 <span aria-hidden="true" className="hud-btn-edge" />
                 <span aria-hidden="true" className="hud-btn-fill" />
+                <span aria-hidden="true" className="absolute left-3 hidden text-xs opacity-70 pointer-fine:block">
+                  {i + 1}
+                </span>
                 {c}
               </button>
             ))}

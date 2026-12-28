@@ -1,3 +1,4 @@
+import { localDate } from "../storage/localDate";
 import type { DrillDelta } from "../app/prepost";
 import { createRng } from "../engine/rng";
 
@@ -91,7 +92,7 @@ export function drawShareCard(ctx: CanvasRenderingContext2D, deltas: DrillDelta[
 
   ctx.font = `500 20px ${mono}`;
   ctx.fillStyle = "#8d9dbd";
-  const when = date.toISOString().slice(0, 10);
+  const when = localDate(date);
   ctx.fillText(`PRE / POST SESSION  ·  ${when}`, 74, 172);
 
   ctx.fillStyle = "rgba(47,212,232,0.6)";
@@ -104,10 +105,10 @@ export function drawShareCard(ctx: CanvasRenderingContext2D, deltas: DrillDelta[
     const y = top + i * step;
     ctx.font = `600 34px ${sans}`;
     ctx.fillStyle = "#e6ecf7";
-    ctx.fillText(r.name, 72, y);
+    ctx.fillText(r.name, 72, y, 320);
     ctx.font = `600 34px ${mono}`;
     ctx.fillStyle = "#cfe8ff";
-    ctx.fillText(r.values, 430, y);
+    ctx.fillText(r.values, 410, y, 460);
     if (r.change) {
       ctx.font = `700 34px ${mono}`;
       ctx.fillStyle = "#2fd4e8";

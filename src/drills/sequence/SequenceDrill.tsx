@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { PlayHint, timedPress, usePlayKeys } from "../controls";
 import { GameShell } from "../../components/GameShell";
 import { Results } from "../../components/Results";
 import { StatLine } from "../../components/StatLine";
@@ -40,17 +41,21 @@ export function SequenceDrill({ config, onComplete, onExit }: Props) {
   const [lit, setLit] = useState<number | null>(null);
   const [length, setLength] = useState(0);
   const [finalSpan, setFinalSpan] = useState(0);
-  const setHandle = useRunHandle();
+  const active = phase !== "intro" && phase !== "done";
+  const { setHandle, interrupted } = useRunHandle(active, () => setPhase("intro"));
 
   const tlRef = useRef<Timeline | null>(null);
   const rngRef = useRef<Rng>(createRng(0));
   const seqRef = useRef<number[]>([]);
   const posRef = useRef(0);
   const acceptingRef = useRef(false);
+  const tapIdRef = useRef(0);
   const eventsRef = useRef<TrialEvent[]>([]);
 
   const playback = (seq: number[]) => {
     const tl = tlRef.current as Timeline;
+    tapIdRef.current++;
+    setLit(null);
     setPhase("show");
     setLength(seq.length);
     acceptingRef.current = false;
@@ -102,7 +107,10 @@ export function SequenceDrill({ config, onComplete, onExit }: Props) {
     const tl = tlRef.current as Timeline;
     const seq = seqRef.current;
     setLit(i);
-    tl.after(config.tapLitMs, () => setLit(null));
+    const id = ++tapIdRef.current;
+    tl.after(config.tapLitMs, () => {
+      if (id === tapIdRef.current) setLit(null);
+    });
     sound.play(seq[posRef.current] === i ? "tap" : "bad");
     if (seq[posRef.current] === i) {
       posRef.current++;
@@ -128,6 +136,8 @@ export function SequenceDrill({ config, onComplete, onExit }: Props) {
     }
   };
 
+  usePlayKeys(active, "digits", tap);
+
   const score = phase === "done" ? scoreSequence(eventsRef.current) : null;
 
   return (
@@ -143,19 +153,22 @@ export function SequenceDrill({ config, onComplete, onExit }: Props) {
             </Btn>
           }
         >
-          Watch the pads flash, then repeat the pattern. Each round adds one step. One
-          wrong tap ends the run.
+          Watch the pads flash. When the center says <b className="text-green">YOUR TURN</b>,
+          tap them in the same order.
+          <PlayHint interrupted={interrupted} control="digits" />
         </DrillIntro>
       )}
-      {(phase === "show" || phase === "input") && (
-        <div className="flex flex-col items-center gap-6">
+      {active && (
+        <div data-play-controls className="flex touch-manipulation select-none flex-col items-center gap-6">
           <div className="relative grid h-[272px] w-[272px] grid-cols-2 gap-2.5 sm:h-[300px] sm:w-[300px]">
             {PADS.map((p, i) => (
               <button
                 key={i}
                 type="button"
                 aria-label={`pad ${i + 1}`}
-                onClick={() => tap(i)}
+                aria-keyshortcuts={String(i + 1)}
+                aria-disabled={phase !== "input"}
+                {...timedPress(() => tap(i))}
                 className={`border transition-all duration-100 ${PAD_SHAPE[i]}`}
                 style={{
                   background:
@@ -165,7 +178,11 @@ export function SequenceDrill({ config, onComplete, onExit }: Props) {
                   borderColor: lit === i ? p.lit : `color-mix(in srgb, ${p.lit} 22%, transparent)`,
                   boxShadow: lit === i ? `0 0 34px ${p.lit}, 0 0 80px -12px ${p.lit}` : "none",
                 }}
-              />
+              >
+                <span aria-hidden="true" className="hidden font-mono text-sm text-white/80 pointer-fine:inline">
+                  {i + 1}
+                </span>
+              </button>
             ))}
             <div
               className="glass pointer-events-none absolute top-1/2 left-1/2 flex h-[104px] w-[104px] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full"
@@ -193,11 +210,8 @@ export function SequenceDrill({ config, onComplete, onExit }: Props) {
         >
           <StatLine label="SPAN" value={score.breakdown.span ?? 0} accent="green" />
           <p className="pt-2 text-xs leading-relaxed text-muted">
-            {finalSpan <= 4
-              ? "Typical span is around 5 to 9 items. Keep going."
-              : finalSpan <= 7
-                ? "Right in the classic 'magical number seven' band."
-                : "Long chain. Strong chunking."}
+            First missed pad at tap {posRef.current + 1} of {length}.
+            The next pad was {["top left", "top right", "bottom left", "bottom right"][seqRef.current[posRef.current]!]}.
           </p>
         </Results>
       )}

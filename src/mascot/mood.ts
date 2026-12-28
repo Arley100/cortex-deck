@@ -44,7 +44,7 @@ export function reactionFor(verdict: RunVerdict, unit: ScoreUnit): Reaction {
     case "below":
       return {
         mood: "encourage",
-        line: `Below your baseline of ${f(verdict.baseline)} today. Another rep?`,
+        line: `Below your baseline of ${f(verdict.baseline)} today.`,
         sounds: [{ name: "lift", at: 200 }],
       };
     case "calibrating":
@@ -72,7 +72,7 @@ function list(names: string[]): string {
 }
 
 /**
- * Pip's line on the home screen: the targeted-reps prescription. Drills
+ * Pip's line on the home screen: summary of comparisons. Drills
  * below baseline today come first, then calibration, then a neutral prompt.
  */
 export function homeGreeting(rows: HomeRow[]): { mood: PipMood; line: string } {
@@ -81,7 +81,7 @@ export function homeGreeting(rows: HomeRow[]): { mood: PipMood; line: string } {
     const names = below.map((r) => r.name);
     return {
       mood: "encourage",
-      line: `${list(names)} ${names.length === 1 ? "is" : "are"} below your baseline today. A few targeted reps there?`,
+      line: `${list(names)} ${names.length === 1 ? "is" : "are"} below your baseline today.`,
     };
   }
   const calibrating = rows.filter((r) => r.status.kind === "calibrating");
@@ -92,18 +92,18 @@ export function homeGreeting(rows: HomeRow[]): { mood: PipMood; line: string } {
   if (calibrating.length === rows.length && totalRuns === 0) {
     return {
       mood: "wave",
-      line: "Hi, I am Pip. Run each drill 3 times and I will learn your baseline. You are only ever compared with yourself.",
+      line: "Hi, I am Pip. Play one round, then start your task.",
     };
   }
   if (calibrating.length > 0) {
     return {
       mood: "wave",
-      line: `${calibrating.length} of ${rows.length} drills still calibrating. Three runs each sets the baseline.`,
+      line: `${calibrating.length} of ${rows.length} drills still calibrating.`,
     };
   }
   const ranToday = rows.filter((r) => r.status.kind === "ready" && r.status.today !== null);
   if (ranToday.length === 0) {
-    return { mood: "idle", line: "Baselines are set. Pick any drill for today's check-in." };
+    return { mood: "idle", line: "Your baselines are set." };
   }
   return {
     mood: "nod",

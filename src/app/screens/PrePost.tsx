@@ -5,11 +5,11 @@ import { DrillHost } from "../../components/DrillHost";
 import { formatValue } from "../../components/format";
 import { GlitchText } from "../../components/GlitchText";
 import { drillEntry } from "../../drills/registry";
-import type { DrillId, TrialEvent } from "../../engine/types";
+import type { DrillId, RunMeta, TrialEvent } from "../../engine/types";
 import { PipSays } from "../../mascot/PipSays";
 import { renderShareCard } from "../../share/shareCard";
-import { runsRepo } from "../../storage/runsRepo";
-import { settingsRepo } from "../../storage/settingsRepo";
+import { discardBattery, loadBattery, saveBatteryRun, type BatteryStep } from "../../storage/batteryRepo";
+import { localDate } from "../../storage/localDate";
 import {
   BATTERY_FACTORIES,
   BATTERY_VARIANT,
@@ -22,30 +22,36 @@ import { useAppStore } from "../store";
 
 type Stage =
   | { name: "loading" }
-  | { name: "idle"; resumeTag: string | null }
-  | { name: "battery"; phase: "pre" | "post"; tag: string; index: number }
-  | { name: "await"; tag: string }
+  | { name: "idle"; resume: BatteryStep | null }
+  | ({ name: "battery" } & BatteryStep)
+  | { name: "saving" }
+  | { name: "error" }
+  | { name: "await"; next: BatteryStep }
   | { name: "results"; deltas: DrillDelta[] };
 
 const VIOLET = { ["--c" as string]: "var(--color-violet)" };
 
 export function PrePost() {
   const navigate = useAppStore((s) => s.navigate);
-  const recordRun = useAppStore((s) => s.recordRun);
+  const [reload, setReload] = useState(0);
+  const [level, setLevel] = useState<string>();
   const [stage, setStage] = useState<Stage>({ name: "loading" });
   const [batteryIds, setBatteryIds] = useState<DrillId[]>([]);
 
   useEffect(() => {
     let alive = true;
-    void settingsRepo.get().then((s) => {
+    void loadBattery().then(({ ids, resume, runs }) => {
       if (!alive) return;
-      setBatteryIds(s.batteryDrills as DrillId[]);
-      setStage({ name: "idle", resumeTag: s.activePrePost?.tag ?? null });
+      setBatteryIds(ids);
+      setLevel(runs.find((r) => r.drillId === "nback" && r.phase === "pre")?.batteryVariant);
+      setStage({ name: "idle", resume });
+    }).catch(() => {
+      if (alive) setStage({ name: "error" });
     });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [reload]);
 
   const names = useMemo(
     () =>
@@ -55,57 +61,42 @@ export function PrePost() {
     [batteryIds],
   );
 
-  const showResults = useCallback(
-    async (tag: string) => {
-      const sessionRuns = await runsRepo.bySessionTag(tag);
-      setStage({ name: "results", deltas: computeDeltas(sessionRuns, batteryIds, names) });
-    },
-    [batteryIds, names],
-  );
-
-  const startBattery = (phase: "pre" | "post", tag: string) => {
-    setStage({ name: "battery", phase, tag, index: 0 });
-  };
+  const resetView = useCallback(() => {
+    setStage({ name: "loading" });
+    setReload((n) => n + 1);
+  }, []);
 
   const handleDrillComplete = useCallback(
-    (events: TrialEvent[]) => {
+    (events: TrialEvent[], meta?: RunMeta) => {
       if (stage.name !== "battery") return;
-      const id = batteryIds[stage.index] as DrillId;
-      const definition = BATTERY_FACTORIES[id]();
-      const score = definition.score(events);
-      void (async () => {
-        await recordRun({
-          drillId: id,
-          variant: BATTERY_VARIANT,
-          timestamp: Date.now(),
-          score: score.primary,
-          unit: score.unit,
-          higherIsBetter: score.higherIsBetter,
-          breakdown: score.breakdown,
-          dPrime: score.dPrime,
-          sessionTag: stage.tag,
-          phase: stage.phase,
-        });
-        const nextIndex = stage.index + 1;
-        if (nextIndex < batteryIds.length) {
-          setStage({ ...stage, index: nextIndex });
-        } else if (stage.phase === "pre") {
-          await settingsRepo.set("activePrePost", { tag: stage.tag });
-          setStage({ name: "await", tag: stage.tag });
+      const id = batteryIds[stage.index]!;
+      const score = BATTERY_FACTORIES[id]().score(events);
+      setStage({ name: "saving" });
+      void saveBatteryRun({
+        drillId: id,
+        variant: BATTERY_VARIANT,
+        batteryVariant: meta?.variant,
+        timestamp: Date.now(),
+        score: score.primary,
+        unit: score.unit,
+        higherIsBetter: score.higherIsBetter,
+        breakdown: score.breakdown,
+        dPrime: score.dPrime,
+        sessionTag: stage.tag,
+        phase: stage.phase,
+      }, batteryIds).then(({ next, runs }) => {
+        if (id === "nback" && stage.phase === "pre") setLevel(meta?.variant);
+        if (!next) {
+          setStage({ name: "results", deltas: computeDeltas(runs, batteryIds, names) });
+        } else if (stage.phase === "pre" && next.phase === "post") {
+          setStage({ name: "await", next });
         } else {
-          await settingsRepo.set("activePrePost", null);
-          await showResults(stage.tag);
+          setStage({ name: "battery", ...next });
         }
-      })();
+      }).catch(() => setStage({ name: "error" }));
     },
-    [stage, batteryIds, recordRun, showResults],
+    [stage, batteryIds, names],
   );
-
-  const abandonBattery = useCallback(() => {
-    if (stage.name !== "battery") return;
-    if (stage.phase === "post") setStage({ name: "await", tag: stage.tag });
-    else setStage({ name: "idle", resumeTag: null });
-  }, [stage]);
 
   const currentBatteryId =
     stage.name === "battery" ? (batteryIds[stage.index] as DrillId) : null;
@@ -117,7 +108,7 @@ export function PrePost() {
   if (stage.name === "battery" && currentDefinition) {
     return (
       <div className="flex min-h-full flex-1 flex-col">
-        <div className="mb-3 flex items-center justify-center gap-2 font-mono text-[10px] tracking-[0.25em] text-muted">
+        <div className="mb-3 flex items-center justify-center gap-2 font-mono text-xs tracking-wider text-muted">
           <span
             style={{ color: stage.phase === "pre" ? "var(--color-cyan)" : "var(--color-violet)" }}
           >
@@ -132,7 +123,8 @@ export function PrePost() {
           key={`${stage.tag}-${stage.phase}-${stage.index}`}
           definition={currentDefinition}
           onComplete={handleDrillComplete}
-          onExit={abandonBattery}
+          variant={currentBatteryId === "nback" && stage.phase === "post" ? level : undefined}
+          onExit={resetView}
         />
       </div>
     );
@@ -147,9 +139,9 @@ export function PrePost() {
             sound.play("tap");
             navigate({ name: "home" });
           }}
-          className="flex items-center gap-2 font-mono text-xs tracking-[0.2em] text-muted transition hover:text-fg active:scale-95"
+          className="flex min-h-11 items-center gap-2 font-mono text-sm tracking-wider text-muted transition hover:text-fg active:scale-95"
         >
-          <span aria-hidden="true">←</span> EXIT
+          EXIT
         </button>
         <h1 className="font-mono text-lg font-extrabold tracking-[0.12em] text-violet">
           <GlitchText text="PRE / POST" />
@@ -157,59 +149,73 @@ export function PrePost() {
       </div>
       <div className="hud-rule mb-6" style={VIOLET} />
 
-      {stage.name === "loading" && <p className="text-sm text-muted">loading…</p>}
+      {(stage.name === "loading" || stage.name === "saving") && (
+        <p className="text-sm text-muted" role="status">
+          {stage.name === "loading" ? "Loading…" : "Saving drill…"}
+        </p>
+      )}
+      {stage.name === "error" && (
+        <div className="flex flex-col gap-4">
+          <p role="alert" className="text-sm text-amber">
+            Could not load or save this session. Check local storage or changes in another tab.
+          </p>
+          <Btn onClick={resetView}>RELOAD SAVED DRILLS</Btn>
+        </div>
+      )}
 
       {stage.name === "idle" && (
         <div className="flex flex-col gap-5">
-          <Steps active={stage.resumeTag ? 2 : 0} />
+          <Steps active={stage.resume?.phase === "post" ? 2 : 0} />
           <div
             className="glass hud-corners rise flex flex-col items-center gap-5 rounded-2xl px-5 py-6 text-center"
             style={VIOLET}
           >
-            <p className="text-[15px] leading-relaxed text-fg/85">
-              Run a short battery now, go do whatever you were going to do (scroll, meet,
-              deep work), then run the same battery after. The result is a side by side of
-              the two, nothing more.
+            <p className="text-base leading-relaxed text-fg/85">
+              Play three drills before an activity, then repeat them after. Compare your
+              scores side by side. Practice, fatigue and chance can all affect the difference.
             </p>
             <ul className="flex flex-wrap justify-center gap-2" aria-label="battery drills">
               {batteryIds.map((id) => (
                 <li
                   key={id}
-                  className="rounded-sm border border-violet/40 px-2 py-0.5 font-mono text-[10px] tracking-widest text-violet uppercase"
+                  className="rounded-sm border border-violet/40 px-2 py-0.5 font-mono text-xs tracking-widest text-violet uppercase"
                 >
                   {names[id]}
                 </li>
               ))}
-              <li className="rounded-sm border border-edge px-2 py-0.5 font-mono text-[10px] tracking-widest text-muted">
-                UNDER 3 MIN
+              <li className="rounded-sm border border-edge px-2 py-0.5 font-mono text-xs tracking-widest text-muted">
+                {batteryIds.includes("sequence") ? "VARIABLE LENGTH" : "ABOUT 1–2 MIN"}
               </li>
             </ul>
-            {stage.resumeTag ? (
+            {stage.resume ? (
               <div className="flex flex-col items-center gap-3">
                 <p className="text-sm text-muted">
-                  A "before" battery is waiting for its "after" half.
+                  {stage.resume.index === 0 && stage.resume.phase === "post"
+                    ? "Your Before scores are saved. Ready for After?"
+                    : `Continue ${stage.resume.phase === "pre" ? "Before" : "After"} at drill ${stage.resume.index + 1} of 3.`}
                 </p>
                 <Btn
-                  onClick={() => startBattery("post", stage.resumeTag as string)}
-                  big
-                  solid
-                  accent="violet"
+                  onClick={() => setStage({ name: "battery", ...stage.resume! })}
+                  big solid accent="violet"
                 >
-                  START AFTER
+                  {stage.resume.index ? "RESUME" : "START"} {stage.resume.phase === "pre" ? "BEFORE" : "AFTER"}
                 </Btn>
                 <button
                   type="button"
-                  className="font-mono text-[10px] tracking-[0.25em] text-muted hover:text-fg"
+                  className="py-3 font-mono text-xs tracking-[0.2em] text-muted hover:text-fg"
                   onClick={() => {
-                    void settingsRepo.set("activePrePost", null);
-                    setStage({ name: "idle", resumeTag: null });
+                    setStage({ name: "loading" });
+                    void discardBattery(stage.resume!.tag).then(resetView, () => setStage({ name: "error" }));
                   }}
                 >
                   DISCARD SESSION
                 </button>
               </div>
             ) : (
-              <Btn onClick={() => startBattery("pre", newSessionTag())} big solid accent="cyan">
+              <Btn
+                onClick={() => setStage({ name: "battery", phase: "pre", tag: newSessionTag(), index: 0 })}
+                big solid accent="cyan"
+              >
                 START BEFORE
               </Btn>
             )}
@@ -224,11 +230,11 @@ export function PrePost() {
             className="glass hud-corners rise flex flex-col items-center gap-5 rounded-2xl px-5 py-6 text-center"
             style={VIOLET}
           >
-            <p className="text-[15px] leading-relaxed text-fg/85">
-              "Before" battery saved. Go do the thing. When you are back, run the "after"
-              half; the app keeps the session linked in the meantime, even across reloads.
+            <p className="text-base leading-relaxed text-fg/85">
+              Before scores saved. Leave this tab and do your activity. Open Pre/Post
+              in this browser afterward to finish the same three drills.
             </p>
-            <Btn onClick={() => startBattery("post", stage.tag)} big solid accent="violet">
+            <Btn onClick={() => setStage({ name: "battery", ...stage.next })} big solid accent="violet">
               START AFTER
             </Btn>
           </div>
@@ -242,11 +248,11 @@ export function PrePost() {
   );
 }
 
-const STEPS = ["BEFORE", "LIVE YOUR LIFE", "AFTER"];
+const STEPS = ["BEFORE", "ACTIVITY", "AFTER"];
 
 function Steps({ active }: { active: number }) {
   return (
-    <ol className="flex items-start gap-2 font-mono text-[9px] tracking-[0.2em]">
+    <ol className="flex items-start gap-2 font-mono text-xs tracking-wider">
       {STEPS.map((label, i) => (
         <li
           key={label}
@@ -266,7 +272,7 @@ function Steps({ active }: { active: number }) {
             }}
           />
           <span style={{ color: i === active ? "var(--color-violet)" : "var(--color-muted)" }}>
-            {String(i + 1).padStart(2, "0")} {label}
+            {label}
           </span>
         </li>
       ))}
@@ -275,13 +281,14 @@ function Steps({ active }: { active: number }) {
 }
 
 function PrePostResults({ deltas, onDone }: { deltas: DrillDelta[]; onDone: () => void }) {
+  const [date] = useState(() => new Date());
   const [card, setCard] = useState<{ blob: Blob; url: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
   useEffect(() => {
     let url: string | null = null;
     let alive = true;
-    void renderShareCard(deltas).then((blob) => {
+    void renderShareCard(deltas, date).then((blob) => {
       if (!alive || !blob) return;
       url = URL.createObjectURL(blob);
       setCard({ blob, url });
@@ -290,9 +297,9 @@ function PrePostResults({ deltas, onDone }: { deltas: DrillDelta[]; onDone: () =
       alive = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [deltas]);
+  }, [deltas, date]);
 
-  const fileName = `cortex-deck-prepost-${new Date().toISOString().slice(0, 10)}.png`;
+  const fileName = `cortex-deck-prepost-${localDate(date)}.png`;
 
   const share = async () => {
     if (!card) return;
@@ -301,8 +308,9 @@ function PrePostResults({ deltas, onDone }: { deltas: DrillDelta[]; onDone: () =
       try {
         await navigator.share({ files: [file] });
         return;
-      } catch {
-        // cancelled or refused: fall through to a download
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") return;
+        // If the browser cannot share files, offer the local PNG instead.
       }
     }
     const a = document.createElement("a");
@@ -316,17 +324,17 @@ function PrePostResults({ deltas, onDone }: { deltas: DrillDelta[]; onDone: () =
     <div className="flex flex-col gap-5">
       <PipSays
         mood="nod"
-        line="Session saved. One session is noisy; the pattern across many says more."
+        line="Session saved. These scores describe just these two rounds."
         size={84}
       />
       <div className="glass hud-corners rise rounded-xl px-4 py-1" style={VIOLET}>
         {deltas.map((d) => (
           <div
             key={d.drillId}
-            className="flex items-baseline justify-between gap-3 border-b border-edge/60 py-3 last:border-0"
+            className="flex flex-wrap items-baseline justify-between gap-2 border-b border-edge/60 py-3 last:border-0"
           >
             <span className="sr-only">{formatDelta(d)}</span>
-            <span aria-hidden="true" className="text-[15px] font-semibold">
+            <span aria-hidden="true" className="text-base font-semibold">
               {d.name}
             </span>
             <span aria-hidden="true" className="font-mono text-sm tabular-nums">
@@ -349,9 +357,10 @@ function PrePostResults({ deltas, onDone }: { deltas: DrillDelta[]; onDone: () =
           </div>
         ))}
       </div>
-      <p className="text-xs leading-relaxed text-muted">
-        Deltas compare this session's two batteries only. Single sessions are noisy;
-        patterns across many sessions mean more than any one number.
+      <p className="text-sm leading-relaxed text-muted">
+        Change is relative to Before.{" "}
+        {deltas.some((d) => d.unit === "ms") && "Faster Reaction times show a decrease. "}
+        A difference in scores cannot tell you what caused it.
       </p>
       {card && (
         <figure className="rise flex flex-col gap-3">
@@ -364,7 +373,7 @@ function PrePostResults({ deltas, onDone }: { deltas: DrillDelta[]; onDone: () =
             SHARE CARD
           </Btn>
           {note && (
-            <figcaption className="text-center font-mono text-[10px] tracking-widest text-muted">
+            <figcaption className="text-center font-mono text-xs tracking-widest text-muted">
               {note}
             </figcaption>
           )}

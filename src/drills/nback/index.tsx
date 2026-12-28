@@ -20,6 +20,7 @@ export function createNBackDefinition(
         ctx,
         <NBackDrill
           config={config}
+          variant={ctx.variant}
           onComplete={(events, meta) => ctx.complete(events, meta)}
           onExit={() => ctx.exit?.()}
         />,

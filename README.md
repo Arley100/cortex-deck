@@ -7,17 +7,17 @@
 [![CI](https://github.com/Arley100/cortex-deck/actions/workflows/ci.yml/badge.svg)](https://github.com/Arley100/cortex-deck/actions/workflows/ci.yml)
 &nbsp;·&nbsp; **[cortexdeck.vercel.app](https://cortexdeck.vercel.app)** &nbsp;·&nbsp; no accounts · no network calls · no analytics
 
-<img src="docs/screenshots/home.webp" alt="Home screen: Pip says Stroop is below baseline today, a tally of above, at and below, and six drill cards with status chips" width="320" />
-&nbsp;&nbsp;
-<img src="docs/screenshots/results-best.webp" alt="Go/No-Go results: Pip clapping, 100% accuracy, baseline 66%, previous best 71%, full breakdown" width="320" />
+<img src="docs/screenshots/reset-home.webp" alt="Cortex Deck with Pip at sunset, Quick reset and all six practice drills" width="820" />
 
 </div>
 
 ---
 
-You arrive with a feed-fried brain (LinkedIn, reels, Discord) and can't lock onto a task. Cortex Deck gives you six drills of one to two minutes each, scores them without flattery, and keeps a rolling baseline per drill. The home screen shows which drills are below **your own** baseline today and suggests a few targeted reps there.
+Finished scrolling and want to start work? Choose **Start reset** and enter a specific next step if you like. Play one 33-second round of Go / No-Go, take a quiet break of the same length, or skip directly to work. The game brings back your next step at the end. There is no score to beat before you leave.
 
-Everything runs in the browser. Runs are stored in IndexedDB on your device and never leave it unless you export them yourself.
+Quick reset uses a regular Go / No-Go round. Its score counts toward that drill's baseline. Quiet breaks and skips produce no score. The optional note lives in memory until you return to the deck or reload the app. Practice mode keeps all six games and replay.
+
+[Why these choices, what the evidence supports and how to test whether you actually start work](docs/reset-evidence.md)
 
 ## Contents
 
@@ -46,26 +46,26 @@ flowchart LR
     score --> db[("Saved on<br/>this device")]
     db --> median["Baseline<br/>median of your<br/>last 10 runs"]
     median -. "judges the next run" .-> verdict
-    median --> chips["Home status chips<br/>and Pip's suggestion"]
+    median --> chips["Home status chips"]
     median --> faculties["Faculties<br/>sparklines"]
 ```
 
-- **Every run is saved** with its headline score and full breakdown, tagged by drill and variant (2-back and 3-back are tracked separately).
+- **Each completed run is saved locally when storage is available** with its headline score and full breakdown, tagged by drill and variant (2-back and 3-back are tracked separately).
 - **Your baseline** is the median of your last 10 runs of that drill. It appears after 3 runs.
 - **Each new run is compared with the baseline from the runs before it**, so a run never counts toward the baseline it is judged against.
-- **The home screen** turns those comparisons into status chips and a suggestion: if a drill is below your baseline today, Pip says so and suggests a few reps there.
+- **The home screen** shows how your most recent run today compares to earlier runs of the same drill and difficulty. The game remains playable if local storage is blocked.
 
 ## How to play
 
-Every drill opens on an intro card with its rules and parameters. Tap **START** (or **2-BACK** / **3-BACK** for N-Back) when you are ready. **EXIT** leaves at any time; an unfinished run is not saved.
+Every drill opens on an intro card with its rules and parameters. Tap **START** (or **2-BACK** / **3-BACK** for N-Back) when you are ready. **EXIT** leaves at any time; an unfinished run is not saved. Hiding the tab during play cancels that round. Use Space for N-Back, Reaction and Go / No-Go, or 1 to 4 in reading order for the other three games.
 
 | Drill | Trains | What you see | What you do | Ends when |
 | --- | --- | --- | --- | --- |
-| **N-Back** | working memory | One cell of a 3×3 grid lights up every 2.4 s. | Tap **MATCH** when the lit cell is the same as the one *N* steps back (2 or 3). Do nothing otherwise. | 24 trials are done. |
-| **Stroop** | attention, inhibition | A color word (RED, GREEN, BLUE, AMBER) printed in a different ink. | Tap the button for the **ink** color, not the word. | 45 seconds are up. |
+| **N-Back** | working memory | One cell of a 3×3 grid lights for 2.4 s followed by a 260 ms gap. | Tap **MATCH** when the lit cell is the same as the one *N* steps back (2 or 3). Do nothing otherwise. | 24 trials are done. |
+| **Stroop** | attention, inhibition | A color word (RED, GREEN, BLUE, AMBER) printed in a different ink about 75% of the time. | Tap the button for the **ink** color, not the word. | 45 seconds are up. |
 | **Sequence** | memory span | Four pads flash a pattern, one longer each round. | Watch, then repeat the pattern in order. | You make one wrong tap. |
 | **Math Sprint** | processing speed | A sum, difference or product with four answer tiles. | Tap the right answer as fast as you can; chain correct answers into a streak. | 60 seconds are up. |
-| **Reaction** | response time | A dark panel that turns green after a random 1.4 to 4 s wait. | Tap the moment it turns green. Tapping early is flagged and that trial restarts. | 5 valid taps are recorded. |
+| **Reaction** | response time | A dark panel that turns green after a random 1.4 to 4 s wait. | Tap the moment it turns green. If you press early, press again to restart that trial. | 5 valid taps are recorded. |
 | **Go / No-Go** | response inhibition | A green circle (68% of trials) or a red square (32%). | Tap fast on green. Hold still on red. | 28 trials are done. |
 
 ### How each drill is scored
@@ -92,9 +92,12 @@ Every drill reports the parts of its score separately. Nothing is folded into on
 
 ## Your baseline
 
+**Comparing older runs.** Reaction and Go / No-Go now measure pointer contact instead of release. Stroop now draws different words and inks with the intended 75% probability, down from 93.75%. History is preserved. A change spanning this update can reflect those mechanics, including an existing Pre/Post session. Use the same input method for comparisons.
+
 | Status chip | Meaning | Rule |
 | --- | --- | --- |
 | `calibrating: N/3` | Not enough history yet. | Fewer than 3 runs of this drill and variant. |
+| `baseline set` | Three runs now establish the median. | The next round will be the first comparison. |
 | `no run today` | A baseline exists but you have not played this drill today. | No run since local midnight. |
 | `at baseline` | Today's run is in your normal range. | Within ±10% of your baseline. |
 | `above baseline` | Today's run is better than usual. | More than 10% better. |
@@ -102,7 +105,7 @@ Every drill reports the parts of its score separately. Nothing is folded into on
 
 For Reaction, lower is better, so the comparison is inverted: a faster time counts as *above*.
 
-The **Faculties** screen lists all six drills with your baseline, today's value and a sparkline of your last 10 runs. The dashed line is your baseline, and up always means better.
+The **My baselines** screen lists all six drills with your baseline, today's value and a sparkline of your last 10 runs. The dashed line is your baseline, and up always means better.
 
 <p align="center">
   <img src="docs/screenshots/faculties.webp" alt="Faculties screen: six cards with baseline, today, status chip and a sparkline with a dashed baseline" width="300" />
@@ -114,30 +117,25 @@ The **Faculties** screen lists all six drills with your baseline, today's value 
   <img src="docs/screenshots/pip.gif" alt="Animated: Pip, a doll-like character in headphones, haori and hakama, clapping and hopping for a personal best, and raising both fists for a below-baseline run" width="560" />
 </p>
 
-Pip is the console's companion. He greets you on the home screen, suggests where to spend your reps, and reacts once each run finishes.
+Pip is the console's companion. He greets you on the home screen and reacts after practice. In Quick reset he directs you to your next step regardless of the score.
 
 | Your run | Pip | What he says |
 | --- | --- | --- |
 | Better than every previous run | Claps four times, hops, sparkles | "New personal best. Your previous best was 71%." |
 | More than 10% above baseline | Claps three times | "Above your baseline of 66%." |
 | Within 10% of baseline | Nods, thumbs up | "Right at your baseline of 66%. Steady." |
-| More than 10% below baseline | Raises both fists | "Below your baseline of 6.5 today. Another rep?" |
+| More than 10% below baseline | Raises both fists | "Below your baseline of 6.5 today." |
 | Fewer than 3 runs logged | Waves | "Calibrating: 2/3 runs logged." |
 
 He never praises more than the numbers justify. "Below" describes the run, never the person, and a unit test checks every line he can say against the project's banned-wording list.
 
-<p align="center">
-  <img src="docs/screenshots/results-below.webp" alt="Sequence results: Pip raising his fists, 'Below your baseline of 6.5 today. Another rep?', span 0" width="260" />
-  <img src="docs/screenshots/drill-intro.webp" alt="N-Back intro card with parameter tags and 2-back / 3-back buttons" width="260" />
-</p>
-
 ## Pre/Post mode
 
-Measure how something you do affects your focus, for example 30 minutes of scrolling, a meeting or a deep-work block.
+Compare scores before and after an activity. Practice, timing and other factors can also explain differences. Pre/Post keeps your original drill order and N-Back difficulty during a session. You can resume after any completed drill in the same browser. Older sessions with unknown N-Back difficulty omit that percentage change.
 
 ```mermaid
 flowchart LR
-    before["Before battery<br/>3 short drills,<br/>under 3 minutes"] --> saved["Session saved<br/>survives reloads"]
+    before["Before battery<br/>3 short drills,<br/>duration varies"] --> saved["Session saved<br/>survives reloads"]
     saved --> life["Do the thing<br/>scroll, meet,<br/>deep work"]
     life --> after["After battery<br/>same 3 drills"]
     after --> deltas["Side-by-side<br/>deltas"]
@@ -188,16 +186,12 @@ Some choices look odd until you know why they were made.
 | Clipped-corner buttons and viewfinder brackets | Large, clearly bounded touch targets with a console feel |
 | One accent color per drill | Lets you recognize each drill at a glance |
 
-<p align="center">
-  <img src="docs/screenshots/desktop.webp" alt="Desktop layout: wide hero, Pip console and a three-column drill grid over the constellation field" width="820" />
-</p>
-
 ## Architecture
 
 ```mermaid
 flowchart TB
     subgraph ui["UI (React)"]
-        screens["app/screens<br/>Home, Faculties,<br/>Pre/Post, Settings"]
+        screens["app/screens<br/>Home, Focus, My baselines,<br/>Pre/Post, Settings"]
         drills["drills/*<br/>six DrillDefinitions"]
         components["components<br/>GameShell, Results,<br/>Sparkline, buttons"]
         mascot["mascot<br/>Pip and his reactions"]
@@ -287,11 +281,10 @@ interface DrillDefinition {
 
 | Check | Result |
 | --- | --- |
-| Unit and component tests (Vitest, React Testing Library) | 105 tests across 17 files |
+| Unit and component tests (Vitest, React Testing Library) | Run `npm test` for the current checks |
 | Type checking | TypeScript strict mode, no errors |
 | Lint | ESLint, no warnings |
-| Lighthouse, mobile, production build | Performance 97 · Accessibility 100 · Best Practices 100 |
-| CI | Typecheck, lint, tests and build on every push and pull request |
+| CI | Typecheck, lint, tests and build on pushes to main and pull requests |
 
 Every control is reachable by keyboard, and the layout is designed for a 380 px phone first, with desktop as the secondary case.
 
@@ -316,7 +309,7 @@ npm run build      # typecheck and production build
 
 ## Data and privacy
 
-All data lives in your browser's IndexedDB. Settings has a one-file JSON export and import, and a wipe-all-data action with a confirm step. Nothing leaves your device unless you move the export file yourself.
+Completed runs and preferences live in IndexedDB for this browser and site origin. Settings can export one JSON backup. Import asks for confirmation and validates the backup before replacing existing data in one transaction. Wipe also asks for confirmation. Task notes are excluded from saved runs, backups and shared cards. The app sends no analytics. Clearing browser storage can remove history.
 
 ## Repository
 

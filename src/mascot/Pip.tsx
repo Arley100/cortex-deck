@@ -60,7 +60,7 @@ export function Pip({ mood = "idle", size = 112, track = true, className = "" }:
   const eyesRef = useRef<SVGGElement>(null);
 
   useEffect(() => {
-    if (!track) return;
+    if (!track || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     let frame = 0;
     let px = 0;
     let py = 0;

@@ -117,3 +117,20 @@ describe("newSessionTag", () => {
     expect(newSessionTag(123)).toBe("pp-123");
   });
 });
+
+describe("N-back comparisons", () => {
+  const before = run({ drillId: "nback", phase: "pre", score: 80, unit: "%" });
+  const after = run({ drillId: "nback", phase: "post", score: 60, unit: "%", batteryVariant: "3-back" });
+
+  it("withholds change for older batteries missing a level or with different levels", () => {
+    for (const batteryVariant of [undefined, "2-back"]) {
+      const [d] = computeDeltas([{ ...before, batteryVariant }, after], ["nback"], NAMES);
+      expect(d).toMatchObject({ pre: 80, post: 60, pctChange: null, name: "N-Back (level unverified)" });
+    }
+  });
+
+  it("reports the chosen difficulty for comparable runs", () => {
+    const [d] = computeDeltas([{ ...before, batteryVariant: "3-back" }, after], ["nback"], NAMES);
+    expect(d).toMatchObject({ name: "N-Back (3-back)", pctChange: -25 });
+  });
+});

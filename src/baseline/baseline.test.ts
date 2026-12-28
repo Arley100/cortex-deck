@@ -76,8 +76,16 @@ describe("baselineStatus", () => {
       today: null,
     });
   });
-  it("reports today's deviation once a run exists", () => {
-    expect(baselineStatus([10, 12, 14], 20, true)).toEqual({
+  it("sets the baseline on run three without comparing it to itself", () => {
+    expect(baselineStatus([10, 12, 20], 20, true)).toEqual({
+      kind: "ready",
+      baseline: 12,
+      today: null,
+      justCalibrated: true,
+    });
+  });
+  it("compares today's latest run with earlier scores, like the results screen", () => {
+    expect(baselineStatus([10, 12, 14, 20], 20, true)).toEqual({
       kind: "ready",
       baseline: 12,
       today: "above",

@@ -11,7 +11,7 @@ import { createSequenceDefinition } from "../drills/sequence";
  * full-length baselines */
 export const BATTERY_VARIANT = "battery";
 
-/** shortened battery versions; the full battery stays under 3 minutes */
+/** Battery versions. Sequence lasts until the first error. */
 export const BATTERY_FACTORIES: Record<DrillId, () => DrillDefinition> = {
   stroop: () => createStroopDefinition({ seconds: 30 }),
   reaction: () => createReactionDefinition({ trials: 3 }),
@@ -49,12 +49,17 @@ export function computeDeltas(
     const post = sessionRuns.filter((r) => r.drillId === drillId && r.phase === "post").at(-1);
     const unit = (post ?? pre)?.unit ?? "count";
     let pctChange: number | null = null;
-    if (pre && post && pre.score !== 0) {
+    // Legacy N-back batteries didn't store a level. Keep the two values
+    // visible but never calculate a change across unverified levels.
+    const sameLevel = drillId !== "nback" ||
+      (!!pre?.batteryVariant && pre.batteryVariant === post?.batteryVariant);
+    if (sameLevel && pre && post && pre.score !== 0) {
       pctChange = Math.round(((post.score - pre.score) / pre.score) * 100);
     }
     return {
       drillId,
-      name: names[drillId],
+      name: !sameLevel ? "N-Back (level unverified)" :
+        (pre?.batteryVariant ? `N-Back (${pre.batteryVariant})` : names[drillId]),
       unit,
       pre: pre ? pre.score : null,
       post: post ? post.score : null,
