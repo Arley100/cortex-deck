@@ -100,6 +100,45 @@ describe("round integrity", () => {
     ]);
   });
 
+  it("records N-Back at contact even when the press ends in the following trial", () => {
+    vi.stubGlobal("PointerEvent", MouseEvent);
+    const onComplete = vi.fn();
+    const config = { ...NBACK_DEFAULTS, trials: 4, seed: 1, matchRate: 1 };
+    render(<NBackDrill config={config} onComplete={onComplete} onExit={vi.fn()} />);
+    fireEvent.click(screen.getByText("2-BACK"));
+    const match = screen.getByRole("button", { name: "MATCH" });
+    const period = config.isiMs + config.flashMs;
+    advance(2 * period + config.isiMs - 50);
+    fireEvent.pointerDown(match, { button: 0 });
+    advance(config.flashMs + 100);
+    fireEvent.click(match, { detail: 1 });
+    advance(period);
+    expect(onComplete.mock.calls[0]?.[0].slice(2)).toMatchObject([
+      { trial: 2, response: "hit", rt: config.isiMs - 50 },
+      { trial: 3, response: "miss" },
+    ]);
+  });
+
+  it("ignores a Sequence press begun during playback and released during recall", () => {
+    vi.stubGlobal("PointerEvent", MouseEvent);
+    const onComplete = vi.fn();
+    const seed = 1;
+    const wrong = ((randInt(createRng(seed), 4) + 1) % 4) + 1;
+    render(<SequenceDrill config={{ ...SEQUENCE_DEFAULTS, seed }}
+      onComplete={onComplete} onExit={vi.fn()} />);
+    start();
+    const pad = screen.getByRole("button", { name: "pad " + wrong });
+    advance(1100);
+    fireEvent.pointerDown(pad, { button: 0 });
+    advance(100);
+    fireEvent.click(pad, { detail: 1 });
+    advance(350);
+    expect(onComplete).not.toHaveBeenCalled();
+    fireEvent.click(pad, { detail: 0 });
+    advance(350);
+    expect(onComplete).toHaveBeenCalledOnce();
+  });
+
   it("keeps the previous N-Back variant and emits one event per trial", () => {
     const onComplete = vi.fn();
     const config = { ...NBACK_DEFAULTS, trials: 4, seed: 1, matchRate: 1 };
@@ -127,6 +166,24 @@ describe("round integrity", () => {
       expect(choices.every((n) => n >= 0 && Math.abs(n - answer) <= 6)).toBe(true);
     }
     expect(() => makeQuestion(rng, { ...MATHSPRINT_DEFAULTS, distractorSpread: 1 })).toThrow(RangeError);
+  });
+
+  it.each(["Stroop", "Math Sprint"])("counts one %s press just before time expires", (name) => {
+    vi.stubGlobal("PointerEvent", MouseEvent);
+    const onComplete = vi.fn();
+    const props = { onComplete, onExit: vi.fn() };
+    render(name === "Stroop"
+      ? <StroopDrill {...props} config={{ ...STROOP_DEFAULTS, seconds: 2, seed: 1 }} />
+      : <MathSprintDrill {...props} config={{ ...MATHSPRINT_DEFAULTS, seconds: 2, seed: 1 }} />);
+    start();
+    const choice = screen.getAllByRole("button", { name: name === "Stroop" ? "RED" : /^\d+$/ })[0]!;
+    advance(100);
+    fireEvent.pointerDown(choice, { button: 0 });
+    fireEvent.click(choice, { detail: 1 });
+    advance(1850);
+    fireEvent.pointerDown(choice, { button: 0 });
+    advance(100);
+    expect(onComplete.mock.calls[0]?.[0]).toMatchObject([{ rt: 100 }, { rt: 1850 }]);
   });
 
   it("keeps Math Sprint keyboard focus across questions and refuses answers past deadline", () => {

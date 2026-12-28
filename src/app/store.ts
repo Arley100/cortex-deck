@@ -27,6 +27,7 @@ interface AppStore {
   runsVersion: number;
   lastVerdict: LastVerdict | null;
   soundPrefs: SoundPrefs;
+  replacingData: boolean;
   storageUnavailable: boolean;
   historyUnavailable: boolean;
   navigate: (screen: Screen) => void;
@@ -42,6 +43,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   screen: { name: "home" },
   runsVersion: 0,
   lastVerdict: null,
+  replacingData: false,
   storageUnavailable: false,
   historyUnavailable: false,
   soundPrefs: { sfx: true, ambient: false },

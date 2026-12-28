@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { PlayHint, usePlayKeys } from "../controls";
+import { PlayHint, timedPress, usePlayKeys } from "../controls";
 import { GameShell } from "../../components/GameShell";
 import { Results } from "../../components/Results";
 import { StatLine } from "../../components/StatLine";
@@ -166,7 +166,7 @@ export function StroopDrill({ config, onComplete, onExit }: Props) {
                 key={c.name}
                 type="button"
                 aria-keyshortcuts={String(i + 1)}
-                onClick={() => answer(c.name)}
+                {...timedPress(() => answer(c.name))}
                 className="hud-btn hud-btn-lg hud-btn-solid w-full"
                 style={{ ["--c" as string]: c.css }}
               >

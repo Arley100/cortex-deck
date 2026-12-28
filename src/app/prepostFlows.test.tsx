@@ -40,6 +40,34 @@ describe("battery and backup screens", () => {
     expect(screen.getByText("Reaction")).toBeInTheDocument();
   });
 
+  it("keeps Settings open until a confirmed backup replacement finishes", async () => {
+    let resolveRead!: (value: string) => void;
+    const reading = new Promise<string>((resolve) => { resolveRead = resolve; });
+    const file = Object.assign(new File([], "backup.json"), { text: () => reading });
+    render(<Settings />);
+    fireEvent.change(screen.getByLabelText("import file"), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole("button", { name: "REPLACE DATA" }));
+    const exit = screen.getByRole("button", { name: "EXIT" });
+    expect(exit).toBeDisabled();
+    expect(screen.getByRole("switch", { name: /Sound effects/ })).toBeDisabled();
+    resolveRead(JSON.stringify({ app: "cortex-deck", version: 1, runs: [], settings: [] }));
+    expect(await screen.findByText("imported 0 runs")).toBeInTheDocument();
+    expect(exit).toBeEnabled();
+    expect(screen.getByRole("switch", { name: /Sound effects/ })).toBeEnabled();
+  });
+
+  it("releases the settings controls after a failed import without losing the existing data", async () => {
+    await settingsRepo.set("sound", { ambient: false, sfx: false });
+    const file = Object.assign(new File([], "invalid.json"), { text: async () => "?" });
+    render(<Settings />);
+    fireEvent.change(screen.getByLabelText("import file"), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole("button", { name: "REPLACE DATA" }));
+    expect(await screen.findByText(/file is not valid JSON/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "EXIT" })).toBeEnabled();
+    expect(screen.getByRole("switch", { name: /Sound effects/ })).toBeEnabled();
+    expect((await settingsRepo.get()).sound.sfx).toBe(false);
+  });
+
   it("asks before replacing local data, cancels safely and disarms a pending wipe", async () => {
     await settingsRepo.set("sound", { ambient: false, sfx: false });
     render(<Settings />);

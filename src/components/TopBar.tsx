@@ -15,9 +15,11 @@ function Toggle({
   onClick: () => void;
   children: ReactNode;
 }) {
+  const busy = useAppStore((s) => s.replacingData);
   return (
     <button
       type="button"
+      disabled={busy}
       aria-pressed={on}
       aria-label={label}
       title={label}

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { PlayHint, usePlayKeys } from "../controls";
+import { PlayHint, timedPress, usePlayKeys } from "../controls";
 import { GameShell } from "../../components/GameShell";
 import { Results } from "../../components/Results";
 import { StatLine } from "../../components/StatLine";
@@ -182,7 +182,7 @@ export function NBackDrill({ config, variant, onComplete, onExit }: Props) {
             {flash === "hit" && <span className="text-green">MATCH</span>}
             {flash === "fa" && <span className="text-rose">NOT A MATCH</span>}
           </div>
-          <Btn onClick={callMatch} big solid accent="cyan" sfx={null} style={{ minWidth: 220 }}>
+          <Btn {...timedPress(callMatch)} big solid accent="cyan" sfx={null} style={{ minWidth: 220 }}>
             MATCH
           </Btn>
         </div>

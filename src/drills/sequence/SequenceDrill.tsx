@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { PlayHint, usePlayKeys } from "../controls";
+import { PlayHint, timedPress, usePlayKeys } from "../controls";
 import { GameShell } from "../../components/GameShell";
 import { Results } from "../../components/Results";
 import { StatLine } from "../../components/StatLine";
@@ -168,7 +168,7 @@ export function SequenceDrill({ config, onComplete, onExit }: Props) {
                 aria-label={`pad ${i + 1}`}
                 aria-keyshortcuts={String(i + 1)}
                 aria-disabled={phase !== "input"}
-                onClick={() => tap(i)}
+                {...timedPress(() => tap(i))}
                 className={`border transition-all duration-100 ${PAD_SHAPE[i]}`}
                 style={{
                   background:

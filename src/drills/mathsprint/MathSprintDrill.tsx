@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { PlayHint, usePlayKeys } from "../controls";
+import { PlayHint, timedPress, usePlayKeys } from "../controls";
 import { GameShell } from "../../components/GameShell";
 import { Results } from "../../components/Results";
 import { StatLine } from "../../components/StatLine";
@@ -204,7 +204,7 @@ export function MathSprintDrill({ config, onComplete, onExit }: Props) {
                 key={i}
                 type="button"
                 aria-keyshortcuts={String(i + 1)}
-                onClick={() => answer(c)}
+                {...timedPress(() => answer(c))}
                 className="hud-btn hud-btn-lg w-full text-2xl tracking-normal"
                 style={{ ["--c" as string]: "var(--color-amber)", color: "var(--color-fg)" }}
               >

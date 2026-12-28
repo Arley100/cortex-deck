@@ -32,10 +32,12 @@ function Switch({
   detail: string;
   onChange: (on: boolean) => void;
 }) {
+  const busy = useAppStore((s) => s.replacingData);
   return (
     <button
       type="button"
       role="switch"
+      disabled={busy}
       aria-checked={on}
       onClick={() => onChange(!on)}
       className="flex w-full items-start justify-between gap-4 py-2 text-left"
@@ -74,7 +76,8 @@ export function Settings() {
   const unavailable = useAppStore((s) => s.storageUnavailable);
   const [battery, setBattery] = useState<DrillId[]>([]);
   const [pendingImport, setPendingImport] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
+  const busy = useAppStore((s) => s.replacingData);
+  const setBusy = (replacingData: boolean) => useAppStore.setState({ replacingData });
   const [message, setMessage] = useState<string | null>(null);
   const [wipeArmed, setWipeArmed] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -156,6 +159,7 @@ export function Settings() {
       <div className="mb-2 flex items-center justify-between">
         <button
           type="button"
+          disabled={busy}
           onClick={() => {
             sound.play("tap");
             navigate({ name: "home" });
@@ -246,6 +250,7 @@ export function Settings() {
           </div>
           <input
             ref={fileRef}
+            disabled={busy}
             type="file"
             accept="application/json"
             className="hidden"
@@ -294,7 +299,8 @@ export function Settings() {
           )}
         </Section>
 
-        {message && (
+        {busy && <p role="status" className="text-center text-sm text-muted">Updating local data…</p>}
+        {!busy && message && (
           <p className="text-center font-mono text-xs text-muted" role="status">
             {message}
           </p>

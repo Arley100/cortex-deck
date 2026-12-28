@@ -1,10 +1,11 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, MouseEventHandler, PointerEventHandler, ReactNode } from "react";
 import { sound, type SfxName } from "../audio/engine";
 import { accentVar, type Accent } from "./accent";
 
 interface BtnProps {
   children: ReactNode;
-  onClick: () => void;
+  onClick: MouseEventHandler<HTMLButtonElement>;
+  onPointerDown?: PointerEventHandler<HTMLButtonElement>;
   accent?: Accent;
   big?: boolean;
   /** filled primary call to action */
@@ -21,6 +22,7 @@ interface BtnProps {
 export function Btn({
   children,
   onClick,
+  onPointerDown,
   accent = "cyan",
   big = false,
   solid = false,
@@ -33,9 +35,10 @@ export function Btn({
   return (
     <button
       type="button"
-      onClick={() => {
+      onPointerDown={onPointerDown}
+      onClick={(event) => {
         if (sfx) sound.play(sfx);
-        onClick();
+        onClick(event);
       }}
       disabled={disabled}
       aria-label={ariaLabel}
