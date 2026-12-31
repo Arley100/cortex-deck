@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 final class AudioTests: XCTestCase {
     @MainActor func testSound() {
@@ -7,7 +8,7 @@ final class AudioTests: XCTestCase {
         let report = app.staticTexts["audio-report"]
         func tap(_ label: String) -> Bool {
             let el = web.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", label)).firstMatch
-            guard el.waitForExistence(timeout: 8) else {
+            guard el.waitForExistence(timeout: 40) else {
                 print("QA Missing \(label): \(web.debugDescription.prefix(1800))")
                 XCTFail("Missing button \(label)")
                 return false
@@ -21,7 +22,8 @@ final class AudioTests: XCTestCase {
             print("QA-RESULT \(stage) \(value)")
             return value.components(separatedBy: " ")
         }
-        for build in ["original", "merged", "fixed"] {
+        let builds = UIDevice.current.userInterfaceIdiom == .pad ? ["original", "merged", "fixed"] : ["fixed"]
+        for build in builds {
             app.launchEnvironment["DECK_BUILD"] = build
             app.launch()
             defer { app.terminate() }

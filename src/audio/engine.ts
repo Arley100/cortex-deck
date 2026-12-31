@@ -43,7 +43,7 @@ class SoundEngine {
   private sfxOn = true;
   private ambientOn = false;
   private unlockBound = false;
-  private pending: { name: SfxName; at: number } | null = null;
+  private pending: { name: SfxName; expires: number } | null = null;
 
   /** true when the platform has Web Audio at all */
   get supported(): boolean {
@@ -69,12 +69,15 @@ class SoundEngine {
     this.wake();
   }
 
-  play(name: SfxName): void {
+  play(name: SfxName, source: "game" | "menu" = "game"): void {
     if (!this.sfxOn) return;
     const ctx = this.ensure();
     if (!ctx || !this.master) return;
     if (ctx.state !== "running") {
-      this.pending = { name, at: performance.now() };
+      // A cold iPad audio session can take longer than one response window.
+      // Menu feedback can wait, but a later input always replaces it.
+      const lifetime = source === "menu" ? 2000 : 250;
+      this.pending = { name, expires: performance.now() + lifetime };
       this.wake();
       return;
     }
@@ -172,7 +175,7 @@ class SoundEngine {
     const cue = this.pending;
     this.pending = null;
     // Never play a backlog or let an old response sound like a new stimulus.
-    if (cue && !document.hidden && performance.now() - cue.at <= 250) this.play(cue.name);
+    if (cue && !document.hidden && performance.now() <= cue.expires) this.play(cue.name);
   };
 
   private blip(

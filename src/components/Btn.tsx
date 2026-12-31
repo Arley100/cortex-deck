@@ -37,7 +37,7 @@ export function Btn({
       type="button"
       onPointerDown={onPointerDown}
       onClick={(event) => {
-        if (sfx) sound.play(sfx);
+        if (sfx) sound.play(sfx, "menu");
         onClick(event);
       }}
       disabled={disabled}

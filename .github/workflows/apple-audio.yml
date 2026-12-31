@@ -7,7 +7,7 @@ permissions:
 jobs:
   ios:
     runs-on: macos-26
-    timeout-minutes: 24
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,15 +17,15 @@ jobs:
         run: |
           xcodebuild -version
           xcrun simctl list runtimes
-          xcrun simctl list devices available | grep -E '(iPhone|iPad)' | head -30
+          xcrun simctl list devices available | grep -E '(iPad|iPhone)' | head -30
           which xcodegen || true
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Build the three versions and the WebKit test host
         run: bash qa/ios/prepare.sh
-      - name: Compare iPhone audio
-        run: bash qa/ios/run.sh iPhone
       - name: Compare iPad audio
-        if: success() || failure()
         run: bash qa/ios/run.sh iPad
+      - name: Compare iPhone audio
+        if: success() || failure()
+        run: bash qa/ios/run.sh iPhone

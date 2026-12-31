@@ -21,7 +21,7 @@ describe("mobile sound controls", () => {
     const play = vi.spyOn(sound, "play").mockImplementation(() => {});
     render(<App />);
     fireEvent.click(button(target));
-    expect(play).toHaveBeenCalledExactlyOnceWith("tap");
+    expect(play).toHaveBeenCalledExactlyOnceWith("tap", "menu");
   });
 
   it("previews a single success cue and leaves the audio route alone until selected", async () => {
@@ -34,7 +34,7 @@ describe("mobile sound controls", () => {
     const test = button(/test sound/i);
     play.mockClear();
     fireEvent.click(test);
-    expect(play).toHaveBeenCalledExactlyOnceWith("good");
+    expect(play).toHaveBeenCalledExactlyOnceWith("good", "menu");
     expect(session.type).toBe("auto");
     const route = screen.getByRole("switch", { name: /Use media playback/ });
     fireEvent.click(route);
@@ -45,7 +45,7 @@ describe("mobile sound controls", () => {
     expect(test).toBeDisabled();
     fireEvent.click(button(/SFX: sound effects/));
     expect(test).toBeEnabled();
-    expect(play).toHaveBeenLastCalledWith("toggle");
+    expect(play).toHaveBeenLastCalledWith("toggle", "menu");
     await screen.findByText(/These drills apply/);
   });
 });
