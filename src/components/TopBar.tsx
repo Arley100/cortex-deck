@@ -64,10 +64,10 @@ export function TopBar() {
       )}
       {home && (
         <nav aria-label="More" className="deck-links">
-          <button type="button" className="deck-nav" onClick={() => navigate({ name: "prepost" })}>
+          <button type="button" className="deck-nav" onClick={() => { sound.play("tap"); navigate({ name: "prepost" }); }}>
             <DeckIcon name="prepost" size={17} />Pre / Post
           </button>
-          <button type="button" className="deck-nav" onClick={() => navigate({ name: "settings" })}>
+          <button type="button" className="deck-nav" onClick={() => { sound.play("tap"); navigate({ name: "settings" }); }}>
             <DeckIcon name="settings" size={19} />Settings
           </button>
         </nav>
