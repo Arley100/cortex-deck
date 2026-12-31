@@ -1,0 +1,26 @@
+name: Apple simulator audio checks
+on:
+  push:
+    branches: [qa/ios-audio]
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Identify available simulator runtimes
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+          xcrun simctl list devices available | grep -E '(iPhone|iPad)' | head -30
+          which xcodegen || true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run mobile audio checks
+        if: hashFiles('qa/ios/run.sh') != ''
+        run: bash qa/ios/run.sh
