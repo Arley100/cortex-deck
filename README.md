@@ -161,7 +161,7 @@ All audio is generated in the browser with the Web Audio API: no audio files and
 
 On a phone or tablet, open **Settings** and tap **Test sound** with sound effects enabled. Listen for two notes. Check media volume, Silent Mode and the selected output if you hear nothing. Where supported, **Use media playback** requests the browser's media route for this page. It can pause another app's audio, so it is opt-in and resets on reload.
 
-Timed answers still count at contact. Browsers can wait until touch release to start sound. A suspended or interrupted audio context retries on the next gesture. The game keeps at most one pending cue for 250 ms and discards late feedback.
+Timed answers still count at contact. Browsers can wait until touch release to start sound. A suspended or interrupted audio context retries on the next gesture. Only one cue can wait. Menu taps can wait up to two seconds for audio to start. Game responses expire after 250 ms so an old sound cannot signal a later trial.
 
 ## Design decisions
 

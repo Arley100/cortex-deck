@@ -86,7 +86,7 @@ function SoundCheck({ enabled, busy }: { enabled: boolean; busy: boolean }) {
   };
   return (
     <div className="mt-2 flex flex-col gap-2">
-      <Btn disabled={!enabled || busy} onClick={() => sound.play("good")} sfx={null}>
+      <Btn disabled={!enabled || busy} onClick={() => sound.play("good", "menu")} sfx={null}>
         Test sound
       </Btn>
       <p className="text-sm text-muted">
@@ -126,7 +126,7 @@ export function Settings() {
 
   const toggleBattery = (id: DrillId) => {
     setWipeArmed(false);
-    sound.play("tap");
+    sound.play("tap", "menu");
     const next = battery.includes(id)
       ? battery.filter((b) => b !== id)
       : [...battery, id];
@@ -197,7 +197,7 @@ export function Settings() {
           type="button"
           disabled={busy}
           onClick={() => {
-            sound.play("tap");
+            sound.play("tap", "menu");
             navigate({ name: "home" });
           }}
           className="flex min-h-11 items-center gap-2 font-mono text-sm tracking-wider text-muted transition hover:text-fg active:scale-95"
@@ -223,7 +223,7 @@ export function Settings() {
             detail="Soft ticks and tones that acknowledge your taps and results. They never announce a stimulus, so timing and memory scores stay comparable with silent runs."
             onChange={(on) => {
               setSoundPref("sfx", on);
-              if (on) sound.play("toggle");
+              if (on) sound.play("toggle", "menu");
             }}
           />
           <SoundCheck enabled={soundPrefs.sfx} busy={busy} />

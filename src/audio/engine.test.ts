@@ -56,6 +56,29 @@ describe("mobile audio", () => {
     expect(starts).toHaveBeenCalledOnce();
   });
 
+  it("tolerates a cold tablet audio session for a menu tap but expires game feedback", async () => {
+    vi.stubGlobal("AudioContext", class extends FakeContext {
+      override resume = vi.fn(async () => {});
+    });
+    const { sound } = await import("./engine");
+    sound.play("tap", "menu");
+    const ctx = contexts[0]!;
+    vi.advanceTimersByTime(800);
+    ctx.change("running");
+    expect(starts).toHaveBeenCalledOnce();
+    ctx.change("suspended");
+    sound.play("tap", "menu");
+    sound.play("good");
+    vi.advanceTimersByTime(300);
+    ctx.change("running");
+    expect(starts).toHaveBeenCalledOnce();
+    ctx.change("suspended");
+    sound.play("tap", "menu");
+    vi.advanceTimersByTime(2100);
+    ctx.change("running");
+    expect(starts).toHaveBeenCalledOnce();
+  });
+
   it("recovers on touchend after a blocked resume, without duplicating the click", async () => {
     vi.stubGlobal("AudioContext", class extends FakeContext {
       override resume = vi.fn(async () => {
