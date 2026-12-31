@@ -25,6 +25,10 @@
     starts++;
     return result;
   };
+  document.addEventListener('visibilitychange', () => {
+    peak = 0;
+    send();
+  });
   setInterval(() => {
     if (meter) {
       meter.getFloatTimeDomainData(samples);

@@ -61,9 +61,18 @@ final class AudioTests: XCTestCase {
             XCUIDevice.shared.press(.home)
             Thread.sleep(forTimeInterval: 1)
             app.activate()
-            guard tap("EXIT") else { continue }
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
+            let exit = web.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "EXIT")).firstMatch
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: exit)
+            guard XCTWaiter.wait(for: [ready], timeout: 40) == .completed else {
+                XCTFail("Exit did not become tappable on return")
+                continue
+            }
+            _ = read(build + " before-exit")
+            exit.tap()
             let resumed = read(build + " after-resume")
             XCTAssertEqual(resumed.first, "running")
+            XCTAssertGreaterThan(Int(resumed.dropFirst(2).first ?? "") ?? 0, 0)
             XCTAssertNotEqual(resumed.dropFirst().first, hit.dropFirst().first)
             XCUIDevice.shared.orientation = .landscapeLeft
             let landscape = read("fixed landscape")

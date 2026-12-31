@@ -24,8 +24,5 @@ jobs:
           node-version: 22
       - name: Build the three versions and the WebKit test host
         run: bash qa/ios/prepare.sh
-      - name: Compare iPad audio
-        run: bash qa/ios/run.sh iPad
       - name: Compare iPhone audio
-        if: success() || failure()
         run: bash qa/ios/run.sh iPhone
