@@ -67,6 +67,42 @@ function Switch({
   );
 }
 
+// Media playback can interrupt another app. Only change it after an explicit
+// choice and keep the route out of preferences and backups.
+function SoundCheck({ enabled, busy }: { enabled: boolean; busy: boolean }) {
+  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+  const [media, setMedia] = useState(session?.type === "playback");
+  const [failed, setFailed] = useState(false);
+  if (!sound.supported) return <p role="status">Audio is unavailable in this browser.</p>;
+  const route = (on: boolean) => {
+    if (!session) return;
+    try {
+      session.type = on ? "playback" : "auto";
+      setMedia(session.type === "playback");
+      setFailed(session.type !== (on ? "playback" : "auto"));
+    } catch {
+      setFailed(true);
+    }
+  };
+  return (
+    <div className="mt-2 flex flex-col gap-2">
+      <Btn disabled={!enabled || busy} onClick={() => sound.play("good", "menu")} sfx={null}>
+        Test sound
+      </Btn>
+      <p className="text-sm text-muted">
+        {enabled
+          ? "Listen for two notes. If silent, check Silent Mode, media volume and Bluetooth output."
+          : "Turn on sound effects to hear the test."}
+      </p>
+      {session && (session.type === "auto" || session.type === "playback") && (
+        <Switch on={media} onChange={route} label="Use media playback"
+          detail="Try this if effects are silent. It may pause other audio. Resets on reload." />
+      )}
+      {failed && <p role="status" className="text-sm text-amber">This browser could not change audio mode.</p>}
+    </div>
+  );
+}
+
 export function Settings() {
   const navigate = useAppStore((s) => s.navigate);
   const bumpRuns = useAppStore((s) => s.bumpRuns);
@@ -90,7 +126,7 @@ export function Settings() {
 
   const toggleBattery = (id: DrillId) => {
     setWipeArmed(false);
-    sound.play("tap");
+    sound.play("tap", "menu");
     const next = battery.includes(id)
       ? battery.filter((b) => b !== id)
       : [...battery, id];
@@ -161,7 +197,7 @@ export function Settings() {
           type="button"
           disabled={busy}
           onClick={() => {
-            sound.play("tap");
+            sound.play("tap", "menu");
             navigate({ name: "home" });
           }}
           className="flex min-h-11 items-center gap-2 font-mono text-sm tracking-wider text-muted transition hover:text-fg active:scale-95"
@@ -187,9 +223,10 @@ export function Settings() {
             detail="Soft ticks and tones that acknowledge your taps and results. They never announce a stimulus, so timing and memory scores stay comparable with silent runs."
             onChange={(on) => {
               setSoundPref("sfx", on);
-              if (on) sound.play("toggle");
+              if (on) sound.play("toggle", "menu");
             }}
           />
+          <SoundCheck enabled={soundPrefs.sfx} busy={busy} />
           <div className="my-1 h-px bg-edge" />
           <Switch
             on={soundPrefs.ambient}

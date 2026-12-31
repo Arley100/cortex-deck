@@ -11,7 +11,7 @@
  *   that it changes scores.
  *
  * Browsers only allow audio after a user gesture, so the context is created
- * lazily and resumed on the first pointer or key press.
+ * lazily and resumed on an eligible gesture, including touch release.
  */
 
 export type SfxName = "tap" | "good" | "bad" | "clap" | "chime" | "lift" | "toggle";
@@ -33,6 +33,8 @@ interface AmbientVoice {
   stop: () => void;
 }
 
+const unlockEvents = ["pointerup", "touchend", "click", "keydown"] as const;
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -41,6 +43,7 @@ class SoundEngine {
   private sfxOn = true;
   private ambientOn = false;
   private unlockBound = false;
+  private pending: { name: SfxName; expires: number } | null = null;
 
   /** true when the platform has Web Audio at all */
   get supported(): boolean {
@@ -49,6 +52,8 @@ class SoundEngine {
 
   setSfx(on: boolean): void {
     this.sfxOn = on;
+    if (!on) this.pending = null;
+    this.syncState();
   }
 
   setAmbient(on: boolean): void {
@@ -56,18 +61,27 @@ class SoundEngine {
     if (!on) {
       this.ambientVoice?.stop();
       this.ambientVoice = null;
+      this.syncState();
       return;
     }
     const ctx = this.ensure();
     if (!ctx) return;
-    if (ctx.state === "running") this.startAmbient();
-    else this.waitForGesture();
+    this.wake();
   }
 
-  play(name: SfxName): void {
+  play(name: SfxName, source: "game" | "menu" = "game"): void {
     if (!this.sfxOn) return;
     const ctx = this.ensure();
-    if (!ctx || !this.master || ctx.state !== "running") return;
+    if (!ctx || !this.master) return;
+    if (ctx.state !== "running") {
+      // A cold iPad audio session can take longer than one response window.
+      // Menu feedback can wait, but a later input always replaces it.
+      const lifetime = source === "menu" ? 2000 : 250;
+      this.pending = { name, expires: performance.now() + lifetime };
+      this.wake();
+      return;
+    }
+    this.pending = null;
     const t = ctx.currentTime;
     switch (name) {
       case "tap":
@@ -100,6 +114,7 @@ class SoundEngine {
   }
 
   private ensure(): AudioContext | null {
+    if (this.ctx?.state === "closed") this.syncState();
     if (this.ctx) return this.ctx;
     const Ctor = audioCtor();
     if (!Ctor) return null;
@@ -111,29 +126,57 @@ class SoundEngine {
     this.master = this.ctx.createGain();
     this.master.gain.value = 0.9;
     this.master.connect(this.ctx.destination);
-    this.waitForGesture();
+    this.ctx.addEventListener("statechange", this.syncState);
     return this.ctx;
   }
 
-  /** resume on the next gesture; browsers block audio until one happens */
-  private waitForGesture(): void {
-    if (this.unlockBound || typeof window === "undefined") return;
-    this.unlockBound = true;
-    const unlock = () => {
-      const ctx = this.ctx;
-      if (!ctx) return;
-      void ctx.resume().then(() => {
-        window.removeEventListener("pointerdown", unlock, true);
-        window.removeEventListener("keydown", unlock, true);
-        this.unlockBound = false;
-        if (this.ambientOn) this.startAmbient();
-      });
-    };
-    window.addEventListener("pointerdown", unlock, true);
-    window.addEventListener("keydown", unlock, true);
-    // a click that toggled audio on is itself a gesture
-    if (this.ctx?.state === "suspended") unlock();
+  // A touch pointerdown can arrive before the browser grants audio playback.
+  // Keep the release listeners until audio actually runs, even after rejection.
+  private listen(on: boolean) {
+    if (on === this.unlockBound) return;
+    this.unlockBound = on;
+    for (const event of unlockEvents) {
+      if (on) window.addEventListener(event, this.wake, true);
+      else window.removeEventListener(event, this.wake, true);
+    }
   }
+
+  private wake = () => {
+    const ctx = this.ctx ?? (this.ambientOn ? this.ensure() : null);
+    if (!ctx || ctx.state === "running" || ctx.state === "closed") {
+      this.syncState();
+      return;
+    }
+    this.listen(true);
+    void ctx.resume().then(this.syncState, this.syncState);
+  };
+
+  private syncState = () => {
+    const ctx = this.ctx;
+    if (!ctx) {
+      if (!this.ambientOn) this.listen(false);
+      return;
+    }
+    if (ctx.state === "closed") {
+      ctx.removeEventListener("statechange", this.syncState);
+      this.ctx = null;
+      this.master = null;
+      this.noise = null;
+      this.ambientVoice = null;
+      this.pending = null;
+      this.listen(this.ambientOn);
+      return;
+    }
+    // Safari may enter "interrupted" after a call, tab switch or lock.
+    const running = ctx.state === "running";
+    this.listen(!running && (this.sfxOn || this.ambientOn));
+    if (!running) return;
+    if (this.ambientOn) this.startAmbient();
+    const cue = this.pending;
+    this.pending = null;
+    // Never play a backlog or let an old response sound like a new stimulus.
+    if (cue && !document.hidden && performance.now() <= cue.expires) this.play(cue.name);
+  };
 
   private blip(
     t: number,
@@ -151,7 +194,11 @@ class SoundEngine {
     osc.frequency.setValueAtTime(from, t);
     if (to !== from) osc.frequency.exponentialRampToValueAtTime(to, t + dur);
     env.gain.setValueAtTime(0.0001, t);
-    env.gain.exponentialRampToValueAtTime(peak, t + 0.008);
+    // Give short acknowledgements enough body on small speakers.
+    const short = dur <= 0.16;
+    const level = short ? peak * 2 : peak;
+    env.gain.exponentialRampToValueAtTime(level, t + 0.008);
+    if (short) env.gain.setValueAtTime(level, t + 0.02);
     env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     let node: AudioNode = osc;
     if (lowpass) {

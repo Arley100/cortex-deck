@@ -136,7 +136,7 @@ export function PrePost() {
         <button
           type="button"
           onClick={() => {
-            sound.play("tap");
+            sound.play("tap", "menu");
             navigate({ name: "home" });
           }}
           className="flex min-h-11 items-center gap-2 font-mono text-sm tracking-wider text-muted transition hover:text-fg active:scale-95"

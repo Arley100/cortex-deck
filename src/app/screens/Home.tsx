@@ -26,7 +26,7 @@ function DrillCard({ row, index, loading }: { row: DrillStatusRow; index: number
     <button
       type="button"
       onClick={() => {
-        sound.play("tap");
+        sound.play("tap", "menu");
         navigate({ name: "drill", id: row.id });
       }}
       onPointerMove={trackSpotlight}
@@ -100,7 +100,7 @@ export function Home() {
 
       <div className="mt-6 mb-3 flex items-center justify-between gap-2 sm:mt-8 sm:mb-4">
         <h2 className="text-xl font-bold tracking-tight sm:text-2xl">Practice drills</h2>
-        <button type="button" className="deck-nav text-cyan" onClick={() => navigate({ name: "faculties" })}>
+        <button type="button" className="deck-nav text-cyan" onClick={() => { sound.play("tap", "menu"); navigate({ name: "faculties" }); }}>
           <DeckIcon name="faculties" size={17} />My baselines
         </button>
       </div>
