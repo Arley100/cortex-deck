@@ -21,7 +21,7 @@ final class AudioTests: XCTestCase {
             print("QA-RESULT \(stage) \(value)")
             return value.components(separatedBy: " ")
         }
-        for build in ["fixed"] {
+        for build in ["original", "merged", "fixed"] {
             app.launchEnvironment["DECK_BUILD"] = build
             app.launch()
             defer { app.terminate() }
@@ -33,6 +33,7 @@ final class AudioTests: XCTestCase {
             let repeatTap = read(build + " second-settings")
             guard tap("EXIT") else { continue }
 
+            if build != "fixed" { continue }
             XCTAssertEqual(first.first, "running")
             XCTAssertEqual(first.last, "0")
             XCTAssertEqual(first.dropFirst().first, "1")

@@ -4,7 +4,7 @@ export HOMEBREW_NO_AUTO_UPDATE=1
 command -v xcodegen || brew install xcodegen
 mkdir -p ../builds
 npm ci --no-audit --no-fund
-for build in fixed; do
+for build in original merged fixed; do
   case "$build" in
     original) ref=374e23919dd9df8547be7e77e2a9e061e9c4b3f7 ;;
     merged) ref=2f0875529cf162448b5b0be351683eb21f383dc3 ;;
@@ -18,12 +18,3 @@ done
 cd qa/ios
 xcodegen generate
 xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
-device=$(python3 - "$RUNNER_TEMP/devices.json" "$MODEL" <<'PY'
-import json,sys
-devices=json.load(open(sys.argv[1]))['devices']
-print(next(d['udid'] for runtime,rows in devices.items() if 'iOS-18-' in runtime for d in rows if d['name']==sys.argv[2]))
-PY
-)
-echo "Testing $MODEL ($device)"
-xcrun simctl boot "$device"
-echo "SIM_ID=$device" >> "$GITHUB_ENV"

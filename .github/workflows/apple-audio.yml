@@ -6,14 +6,8 @@ permissions:
   contents: read
 jobs:
   ios:
-    runs-on: macos-15
-    timeout-minutes: 18
-    strategy:
-      fail-fast: false
-      matrix:
-        model: ['iPhone 16', 'iPad Air 11-inch (M3)']
-    env:
-      MODEL: ${{ matrix.model }}
+    runs-on: macos-26
+    timeout-minutes: 24
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,10 +22,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Build game and select simulator
+      - name: Build the three versions and the WebKit test host
         run: bash qa/ios/prepare.sh
-      - name: Boot simulator
-        run: xcrun simctl bootstatus "$SIM_ID" -b
-      - name: Run mobile audio checks
-        if: hashFiles('qa/ios/run.sh') != ''
-        run: bash qa/ios/run.sh
+      - name: Compare iPhone audio
+        run: bash qa/ios/run.sh iPhone
+      - name: Compare iPad audio
+        if: success() || failure()
+        run: bash qa/ios/run.sh iPad
