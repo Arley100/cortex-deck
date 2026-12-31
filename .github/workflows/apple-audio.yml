@@ -28,6 +28,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Build game and select simulator
+        run: bash qa/ios/prepare.sh
+      - name: Boot simulator
+        run: xcrun simctl bootstatus "$SIM_ID" -b
       - name: Run mobile audio checks
         if: hashFiles('qa/ios/run.sh') != ''
         run: bash qa/ios/run.sh

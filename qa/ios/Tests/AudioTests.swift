@@ -16,12 +16,12 @@ final class AudioTests: XCTestCase {
             return true
         }
         func read(_ stage: String) -> [String] {
-            Thread.sleep(forTimeInterval: 0.55)
+            Thread.sleep(forTimeInterval: 1.15)
             let value = report.label
             print("QA-RESULT \(stage) \(value)")
             return value.components(separatedBy: " ")
         }
-        for build in ["original", "merged"] {
+        for build in ["fixed"] {
             app.launchEnvironment["DECK_BUILD"] = build
             app.launch()
             defer { app.terminate() }
@@ -32,23 +32,40 @@ final class AudioTests: XCTestCase {
             guard tap("Settings") else { continue }
             let repeatTap = read(build + " second-settings")
             guard tap("EXIT") else { continue }
-            if build != "fixed" { continue }
+
             XCTAssertEqual(first.first, "running")
             XCTAssertEqual(first.last, "0")
             XCTAssertEqual(first.dropFirst().first, "1")
             XCTAssertGreaterThan(Int(first.dropFirst(2).first ?? "") ?? 0, 0)
             XCTAssertEqual(repeatTap.dropFirst().first, "3")
-            guard tap("Start reset"), tap("START") else { continue }
+            guard tap("Settings"), tap("Test sound") else { continue }
+            let sample = read("fixed test sound")
+            XCTAssertEqual(sample.dropFirst().first, "7")
+            guard tap("EXIT"), tap("Start reset") else { continue }
+            Thread.sleep(forTimeInterval: 0.45)
+            guard tap("START") else { continue }
             let round = read(build + " round")
-            guard tap("tap on green") else { continue }
-            let hit = read(build + " game-tap")
+            var hit = round
+            for i in 1...4 {
+                // A press in the 320 ms blank is intentionally ignored.
+                guard tap("tap on green") else { break }
+                hit = read(build + " game-tap")
+                if hit.dropFirst().first != round.dropFirst().first { break }
+                Thread.sleep(forTimeInterval: 0.14 * Double(i))
+            }
             XCTAssertEqual(hit.last, "0")
-            XCTAssertGreaterThan(Int(hit[1]) ?? 0, Int(round[1]) ?? 0)
+            XCTAssertNotEqual(hit.dropFirst().first, round.dropFirst().first)
             XCUIDevice.shared.press(.home)
             Thread.sleep(forTimeInterval: 1)
             app.activate()
             guard tap("EXIT") else { continue }
-            _ = read(build + " after-resume")
+            let resumed = read(build + " after-resume")
+            XCTAssertEqual(resumed.first, "running")
+            XCTAssertNotEqual(resumed.dropFirst().first, hit.dropFirst().first)
+            XCUIDevice.shared.orientation = .landscapeLeft
+            let landscape = read("fixed landscape")
+            XCTAssertEqual(landscape.last, "0")
+            XCUIDevice.shared.orientation = .portrait
         }
     }
 }

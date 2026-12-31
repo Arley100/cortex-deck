@@ -159,6 +159,10 @@ All audio is generated in the browser with the Web Audio API: no audio files and
 | **SFX** | on | Soft ticks and two-note tones; Pip's claps | Only after your own taps and when results appear |
 | **Drone** | off | A low hum with a 6 Hz left-right offset (best on headphones) and slow swells about every 11 seconds | Continuously while switched on |
 
+On a phone or tablet, open **Settings** and tap **Test sound** with sound effects enabled. Listen for two notes. Check media volume, Silent Mode and the selected output if you hear nothing. Where supported, **Use media playback** requests the browser's media route for this page. It can pause another app's audio, so it is opt-in and resets on reload.
+
+Timed answers still count at contact. Browsers can wait until touch release to start sound. A suspended or interrupted audio context retries on the next gesture. The game keeps at most one pending cue for 250 ms and discards late feedback.
+
 ## Design decisions
 
 Some choices look odd until you know why they were made.
