@@ -8,10 +8,17 @@ jobs:
   ios:
     runs-on: macos-15
     timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ['iPhone 16', 'iPad Air 11-inch (M3)']
+    env:
+      MODEL: ${{ matrix.model }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Identify available simulator runtimes
         run: |
           xcodebuild -version
